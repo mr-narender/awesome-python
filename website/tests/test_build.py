@@ -1155,6 +1155,19 @@ class TestBuild:
         assert '<li>Small apps: <a href="#entry-w1">w1</a></li>' in category_html
         assert '<a href="https://example.com/docs" target="_blank" rel="noopener">the docs</a>' in category_html
 
+    def test_build_shows_readme_subtitle_only_without_intro(self, tmp_path):
+        self._copy_real_templates(tmp_path)
+        (tmp_path / "README.md").write_text(self._REDIRECT_README.replace("### Widgets\n", "### Widgets\n\n_Widget libraries._\n"), encoding="utf-8")
+        build(tmp_path)
+        category_path = tmp_path / "website" / "output" / "categories" / "widgets" / "index.html"
+        assert '<p class="category-subtitle">Widget libraries.</p>' in category_path.read_text(encoding="utf-8")
+
+        intros_dir = tmp_path / "website" / "data" / "category_intros"
+        intros_dir.mkdir(parents=True)
+        (intros_dir / "widgets.md").write_text("Use w1.\n", encoding="utf-8")
+        build(tmp_path)
+        assert "category-subtitle" not in category_path.read_text(encoding="utf-8")
+
     def test_build_renders_category_guide_below_table(self, tmp_path):
         self._copy_real_templates(tmp_path)
         (tmp_path / "README.md").write_text(self._REDIRECT_README, encoding="utf-8")
@@ -1645,3 +1658,28 @@ class TestLoadCategoryIntro:
         path.write_text("Use w1.\n\nHow to choose:\n\n- Vision: OpenCV\n", encoding="utf-8")
         intro_html, _, _, _ = load_category_intro(path, ["opencv-python"])
         assert '<li>Vision: <a href="#entry-opencv-python">OpenCV</a></li>' in intro_html
+
+    def test_links_every_pick_on_a_line_pairing_several_situations(self, tmp_path):
+        path = tmp_path / "widgets.md"
+        path.write_text("Use w1.\n\nHow to choose:\n\n- Physical units: Pint; astronomy: Astropy; seismology: ObsPy\n- Colour science: Colour; math animations: Manim\n", encoding="utf-8")
+        intro_html, _, _, _ = load_category_intro(path, ["pint", "astropy", "obspy", "colour-science", "manim"])
+        assert '<li>Physical units: <a href="#entry-pint">Pint</a>; astronomy: <a href="#entry-astropy">Astropy</a>; seismology: <a href="#entry-obspy">ObsPy</a></li>' in intro_html
+        assert '<li>Colour science: <a href="#entry-colour-science">Colour</a>; math animations: <a href="#entry-manim">Manim</a></li>' in intro_html
+
+    def test_leaves_a_pick_line_without_a_situation_unchanged(self, tmp_path):
+        path = tmp_path / "widgets.md"
+        path.write_text("Use w1.\n\nHow to choose:\n\n- Django for everything\n", encoding="utf-8")
+        intro_html, _, _, _ = load_category_intro(path, ["Django"])
+        assert "<li>Django for everything</li>" in intro_html
+
+    def test_links_a_possessive_pick(self, tmp_path):
+        path = tmp_path / "widgets.md"
+        path.write_text("Use w1.\n\nHow to choose:\n\n- Templates your users write: Jinja's sandbox\n", encoding="utf-8")
+        intro_html, _, _, _ = load_category_intro(path, ["jinja"])
+        assert '<li>Templates your users write: <a href="#entry-jinja">Jinja</a>\'s sandbox</li>' in intro_html
+
+    def test_links_a_pick_continued_after_a_semicolon(self, tmp_path):
+        path = tmp_path / "widgets.md"
+        path.write_text("Use w1.\n\nHow to choose:\n\n- Django: Channels; Daphne serves it\n", encoding="utf-8")
+        intro_html, _, _, _ = load_category_intro(path, ["channels", "daphne"])
+        assert '<li>Django: <a href="#entry-channels">Channels</a>; <a href="#entry-daphne">Daphne</a> serves it</li>' in intro_html
