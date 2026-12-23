@@ -13,6 +13,7 @@ from readme_parser import (
     _find_inline,
     _parse_section_entries,
     parse_readme,
+    parse_sponsors,
     render_inline_html,
     render_inline_text,
 )
@@ -24,6 +25,47 @@ def _parse_inline(md_text: str) -> list[SyntaxTreeNode]:
     root = SyntaxTreeNode(md.parse(md_text))
     # root > paragraph > inline > children
     return root.children[0].children[0].children
+
+
+class TestParseSponsors:
+    def test_parses_only_the_sponsors_section(self):
+        sponsors = parse_sponsors(
+            textwrap.dedent("""\
+            # Awesome Python
+
+            - [intro](https://example.com/intro) - Not a sponsor.
+
+            ## **Sponsors**
+
+            - [Acme](https://acme.example.com?utm_content=readme) - Runs `cron` & more.
+            - [Bolt](https://bolt.example.com) - Ships fast.
+
+            > Become a sponsor: [Sponsor us](SPONSORSHIP.md).
+
+            ## Categories
+
+            - [Widgets](#widgets)
+            """)
+        )
+        assert [(s["name"], s["url"], s["description"]) for s in sponsors] == [
+            ("Acme", "https://acme.example.com?utm_content=readme", "Runs <code>cron</code> &amp; more."),
+            ("Bolt", "https://bolt.example.com", "Ships fast."),
+        ]
+
+    def test_reads_every_list_under_tier_headings(self):
+        sponsors = parse_sponsors(
+            "## sponsors\n\n### Headline\n\n- [Acme](https://acme.example.com) - A.\n\n### Featured\n\n- [Bolt](https://bolt.example.com) - B.\n\nThanks!\n\n- [Cog](https://cog.example.com) - C.\n\n## Categories\n\n- [Web](#web)\n"
+        )
+        assert [s["name"] for s in sponsors] == ["Acme", "Bolt", "Cog"]
+
+    def test_returns_empty_without_a_sponsors_section(self):
+        assert parse_sponsors("# T\n\n## Projects\n\n- [a](https://example.com) - A.\n") == []
+
+    def test_reads_every_sponsor_in_the_real_readme(self):
+        readme = (Path(__file__).parents[2] / "README.md").read_text(encoding="utf-8")
+        section = readme.partition("\n## **Sponsors**\n")[2].partition("\n## ")[0]
+        bullets = [line for line in section.splitlines() if line.startswith("- ")]
+        assert len(parse_sponsors(readme)) == len(bullets)
 
 
 class TestRenderInlineHtml:

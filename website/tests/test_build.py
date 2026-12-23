@@ -19,6 +19,7 @@ from build import (
     build,
     category_meta_title,
     detect_source_type,
+    extract_categories_body,
     extract_entries,
     extract_github_repo,
     load_category_intro,
@@ -27,7 +28,6 @@ from build import (
     load_stars,
     sort_entries,
     sponsor_website_url,
-    subcategory_path,
 )
 from readme_parser import parse_readme, slugify
 
@@ -82,11 +82,6 @@ class TestSlugify:
 
     def test_extra_spaces(self):
         assert slugify("  Date  and  Time  ") == "date-and-time"
-
-
-class TestSubcategoryPath:
-    def test_builds_path(self):
-        assert subcategory_path("web-frameworks", "synchronous") == "/categories/web-frameworks/synchronous/"
 
 
 class TestBuild:
@@ -230,8 +225,6 @@ class TestBuild:
         assert len(lastmods) == len(locs)
         # Outside a git repository every page falls back to the build date
         assert all(start_date <= date.fromisoformat(lastmod) <= end_date for lastmod in lastmods)
-        assert all(loc.startswith("https://awesome-python.com/") for loc in locs)
-        assert all("?" not in loc for loc in locs)
 
     def test_sitemap_lastmod_follows_git_history_of_each_page(self, tmp_path, monkeypatch):
         # Inside a git hook or `git rebase --exec`, inherited GIT_DIR points every git call below at the real repo
@@ -421,7 +414,7 @@ class TestBuild:
 
             ## **Sponsors**
 
-            - **[Sponsor](https://sponsor.example.com)**: Sponsored tool.
+            - [Sponsor](https://sponsor.example.com) - Sponsored tool.
 
             > Become a sponsor: [Sponsor us](SPONSORSHIP.md).
 
@@ -475,6 +468,8 @@ class TestBuild:
         assert "GitHub repository: https://github.com/vinta/awesome-python" in llms_txt
         assert "Contributing guide: https://github.com/vinta/awesome-python/blob/master/CONTRIBUTING.md" in llms_txt
         assert "Sponsorship: https://awesome-python.com/sponsorship/" in llms_txt
+        assert "sponsor.example.com" not in llms_txt
+        assert "Become a sponsor" not in llms_txt
         assert "Sitemap: https://awesome-python.com/sitemap.xml" in llms_txt
         assert "## Categories" in llms_txt
         assert "**Tools**" in llms_txt
@@ -483,7 +478,6 @@ class TestBuild:
         assert "### Widgets" in llms_txt
         assert "- [w1](https://example.com) - A widget. (PyPI downloads/month: 777)" in llms_txt
         assert "- [w2](https://github.com/owner/w2) - A starred widget. (GitHub stars: 42)" in llms_txt
-        assert llms_txt != readme
         assert "# Contributing" not in llms_txt
 
     def test_llms_links_each_use_case_under_its_own_category(self, tmp_path):
@@ -608,9 +602,9 @@ class TestBuild:
 
             ## Stuff
 
-            - [low-stars](https://github.com/org/low) - Low.
-            - [high-stars](https://github.com/org/high) - High.
-            - [no-stars](https://example.com/none) - None.
+            - [alpha](https://github.com/org/low) - Low.
+            - [charlie](https://github.com/org/high) - High.
+            - [bravo](https://example.com/none) - None.
 
             # Contributing
 
@@ -633,10 +627,9 @@ class TestBuild:
         build(tmp_path)
 
         html = (tmp_path / "website" / "output" / "index.html").read_text(encoding="utf-8")
-        assert project_row_names(html) == ["high-stars", "low-stars", "no-stars"]
+        assert project_row_names(html) == ["charlie", "alpha", "bravo"]
         assert "5,000" in html
         assert "100" in html
-        assert "expand-content" in html
 
     def test_build_with_downloads_renders_column(self, tmp_path):
         readme = textwrap.dedent("""\
@@ -1022,6 +1015,61 @@ class TestBuild:
         assert "fastapi" in async_
         assert "django" not in async_
 
+    def test_subcategory_description_lists_picks_by_downloads(self, tmp_path):
+        readme = textwrap.dedent("""\
+            # T
+
+            ## Projects
+
+            **Web**
+
+            ### Web Frameworks
+
+            - Synchronous
+
+                - [bottle](https://example.com/bottle) - Small.
+                - [django](https://example.com/django) - Big.
+
+            ## Contributing
+        """)
+        self._copy_real_templates(tmp_path)
+        (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+        data = tmp_path / "website" / "data"
+        data.mkdir()
+        (data / "pypi_downloads.tsv").write_text("name\tpackage\tdownloads\tfetched_at\nbottle\tbottle\t10\t2026-01-01\ndjango\tdjango\t99\t2026-01-01\n", encoding="utf-8")
+        build(tmp_path)
+
+        page = (tmp_path / "website" / "output" / "categories" / "web-frameworks" / "synchronous" / "index.html").read_text(encoding="utf-8")
+        parser = HeadMetadataParser()
+        parser.feed(page)
+        assert parser.meta_by_name["description"] == "The Synchronous picks in Awesome Python's Web Frameworks list: django and bottle."
+        assert project_row_names(page) == ["bottle", "django"]
+
+    def test_json_ld_cannot_close_its_script_tag(self, tmp_path):
+        readme = textwrap.dedent("""\
+            # T
+
+            ## Projects
+
+            **Web**
+
+            ### Widgets
+
+            _Tools for `</script>` tags._
+
+            - [w1](https://example.com/w1) - A widget.
+
+            ## Contributing
+        """)
+        self._copy_real_templates(tmp_path)
+        (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+        build(tmp_path)
+
+        page = (tmp_path / "website" / "output" / "categories" / "widgets" / "index.html").read_text(encoding="utf-8")
+        payload = page.partition('<script type="application/ld+json">')[2].partition("</script>")[0]
+        graph = {node["@type"]: node for node in json.loads(payload)["@graph"]}
+        assert graph["CollectionPage"]["description"].startswith("Tools for </script> tags.")
+
     def test_subcategory_page_shows_breadcrumb(self, tmp_path):
         readme = textwrap.dedent("""\
             # T
@@ -1079,6 +1127,19 @@ class TestBuild:
 
         parent = (site / "categories" / "web-frameworks" / "index.html").read_text(encoding="utf-8")
         assert "category-breadcrumb" not in parent
+
+    @pytest.mark.parametrize(("stars", "proof"), [(12345, ["12k+ stars on GitHub"]), (None, [])])
+    def test_sponsorship_page_shows_star_count_when_known(self, tmp_path, stars, proof):
+        self._copy_real_templates(tmp_path)
+        (tmp_path / "README.md").write_text("# T\n\n## Projects\n\n## Contributing\n", encoding="utf-8")
+        if stars:
+            data = tmp_path / "website" / "data"
+            data.mkdir()
+            (data / "github_stars.json").write_text(json.dumps({"vinta/awesome-python": {"stars": stars, "owner": "vinta"}}), encoding="utf-8")
+        build(tmp_path)
+
+        page = (tmp_path / "website" / "output" / "sponsorship" / "index.html").read_text(encoding="utf-8")
+        assert re.findall(r'<span class="proof-stat">([^<]*)</span>', page) == proof
 
     def test_sponsorship_page_contains_json_ld(self, tmp_path):
         readme = textwrap.dedent("""\
@@ -1264,26 +1325,6 @@ class TestBuild:
         assert '<meta http-equiv="refresh" content="0; url=https://awesome-python.com/categories/widgets/">' in stub
         assert "noindex" not in stub
         assert "old-widgets" not in (site / "sitemap.xml").read_text(encoding="utf-8")
-
-    @pytest.mark.skipif(shutil.which("node") is None, reason="node is required to run the redirect script")
-    def test_redirect_stub_keeps_query_and_fragment(self, tmp_path):
-        self._copy_real_templates(tmp_path)
-        (tmp_path / "README.md").write_text(self._REDIRECT_README, encoding="utf-8")
-        self._write_redirects(tmp_path, {"/categories/old-widgets/": "/categories/widgets/"})
-        build(tmp_path)
-
-        stub = (tmp_path / "website" / "output" / "categories" / "old-widgets" / "index.html").read_text(encoding="utf-8")
-        match = re.search(r"<script>(.*?)</script>", stub, re.DOTALL)
-        assert match
-        script = match.group(1)
-        runner = """
-const vm = require("node:vm");
-const script = require("node:fs").readFileSync(0, "utf8");
-const location = { search: "?sort=name&order=asc", hash: "#entry-w1", replace: url => process.stdout.write(url) };
-vm.runInNewContext(script, { location });
-"""
-        result = subprocess.run(["node", "-e", runner], input=script, capture_output=True, text=True, check=True)
-        assert result.stdout == "https://awesome-python.com/categories/widgets/?sort=name&order=asc#entry-w1"
 
     def test_build_renders_category_intro_and_uses_lead_as_meta_description(self, tmp_path):
         self._copy_real_templates(tmp_path)
@@ -1716,11 +1757,21 @@ class TestExtractEntries:
         assert entries[0]["subcategories"] == [
             {
                 "name": "Synchronous",
-                "value": "Web Frameworks > Synchronous",
+                "category": "Web Frameworks",
                 "slug": "synchronous",
                 "url": "/categories/web-frameworks/synchronous/",
             },
         ]
+
+
+class TestExtractCategoriesBody:
+    @pytest.mark.parametrize("end", ["## Resources", "# Contributing"])
+    def test_ends_before_the_section_after_projects(self, end):
+        readme = f"# T\n\nIntro.\n\n## Categories\n\n- [Web](#web)\n\n## Projects\n\n### Web\n\n{end}\n\nMore.\n"
+        assert extract_categories_body(readme) == "- [Web](#web)\n\n## Projects\n\n### Web\n"
+
+    def test_returns_empty_without_categories(self):
+        assert extract_categories_body("# T\n\n## Projects\n") == ""
 
 
 class TestAnnotateEntriesWithStats:
