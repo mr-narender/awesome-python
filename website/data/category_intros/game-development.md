@@ -1,21 +1,35 @@
-pygame-ce leaves the 2D game loop to you, while Arcade runs it for you. For 3D, Panda3D covers Python game development, and Ren'Py builds visual novels.
+Write 2D games in pygame-ce, or in Arcade if you'd rather have the game loop and physics built in. Panda3D builds 3D games, and Ren'Py visual novels.
 
 How to choose:
 
-- 2D game where you write the game loop: pygame-ce
-- 2D game with a ready-made loop and physics engines: Arcade
-- 3D game: Panda3D
-- Visual novel or life simulation game: Ren'Py
-- Windowing, OpenGL graphics, and sound with no other dependencies: pyglet
+- 2D games where you write the game loop yourself: pygame-ce
+- 2D games with the game loop and physics engines built in: Arcade
+- 3D games, visualizations, and simulations: Panda3D
+- Visual novels and other writing-heavy games: Ren'Py
+- Windowing, input, OpenGL, and sound, with no game engine on top: pyglet
+- Code already built on pygame: pygame
+- Retro pixel-art games, with image, tilemap, and sound editors built in: Pyxel
 
-pygame-ce is the community edition of pygame, a fork by its former core developers that aims for more frequent releases. Your code still says `import pygame`, so if pygame is already installed, [uninstall it first](https://github.com/pygame-community/pygame-ce/wiki/Installing-pygame%E2%80%90ce), then run `pip install pygame-ce` in a virtual environment. Its [quick start](https://pyga.me/docs/) gives you full control of the game loop: handle events, draw the frame, `flip()` the display, and cap the frame rate with `clock.tick()`. Convert each image once after you load it, with [`convert()`, or `convert_alpha()` if it has transparency](https://pyga.me/docs/ref/surface.html#pygame.Surface.convert), so it blits fast. It's under the LGPL, and its README says [closed-source and commercial games are fine](https://github.com/pygame-community/pygame-ce).
+### pygame-ce
 
-Arcade is [an easy-to-learn library for 2D games](https://github.com/pythonarcade/arcade), built on pyglet and OpenGL, and meant for beginning programmers too. Start with the [Platformer Tutorial](https://api.arcade.academy/en/stable/tutorials/platform_tutorial/step_01.html): you subclass `arcade.Window`, draw in `on_draw()`, and `arcade.run()` runs the loop until the window closes. For movement and collisions, it comes with [physics engines](https://api.arcade.academy/en/stable/api_docs/api/physics_engines.html) for top-down and platformer games. Its code is MIT, and its [built-in assets need no attribution](https://api.arcade.academy/en/stable/), so you can ship them in a commercial game.
+Pick pygame-ce for a 2D game when you want [complete control of your game loop](https://pyga.me/). It's built on SDL and forked from pygame, and keeps the same `import pygame`. The fork aims for [more frequent releases, continuous bugfixes and enhancements](https://github.com/pygame-community/pygame-ce). Its docs start you on [a basic game loop](https://pyga.me/docs/) that opens the window, handles events, and updates the screen every frame. To move pygame code over, [uninstall pygame before you install pygame-ce](https://github.com/pygame-community/pygame-ce/wiki/Installing-pygame%E2%80%90ce).
 
-Panda3D is [a 3D engine written in C++ with Python bindings](https://docs.panda3d.org/latest/python/introduction/index), and its manual says it's a tool for skilled programmers, not beginners. Install it with [`pip install panda3d`](https://github.com/panda3d/panda3d), subclass [`ShowBase`](https://docs.panda3d.org/latest/python/introduction/tutorial/starting-panda3d), and call `run()`, which holds the main loop. Its [`build_apps` tool](https://docs.panda3d.org/latest/python/distribution/index) builds self-contained executables for Windows, Linux, and macOS without needing each system. It's BSD, free for commercial games.
+### Arcade
 
-Ren'Py is a [visual novel engine](https://www.renpy.org/) with its own script language, for stories that run on computers and mobile devices. It isn't a pip package: [download Ren'Py and run its launcher](https://www.renpy.org/doc/html/quickstart.html), create a project there, and write your story in `script.rpy`. Python works inside the scripts, and [third-party pure-Python packages](https://www.renpy.org/doc/html/python.html#first-and-third-party-python-modules-and-packages) go in `game/python-packages`. Ship with [Build Distributions](https://www.renpy.org/doc/html/build.html) in the launcher, which also builds a package for itch.io and Steam. Most of Ren'Py is MIT, but some parts are LGPL, so [distribute your game in a way that satisfies the LGPL](https://www.renpy.org/doc/html/license.html).
+Pick Arcade over pygame-ce when you'd rather have the game loop and [physics engines](https://api.arcade.academy/en/stable/tutorials/platform_tutorial/step_05.html) built in. Its focus [is on education](https://api.arcade.academy/en/stable/about/intro.html), and it's designed to be easy to use and to teach programming concepts. Your game subclasses `arcade.Window`, and Arcade [calls its update method every frame](https://api.arcade.academy/en/stable/tutorials/platform_tutorial/step_04.html).
 
-pyglet is a [windowing and multimedia library with no external dependencies](https://pyglet.readthedocs.io/en/latest/), written in pure Python: windows, input, OpenGL graphics, images, video, and sound. Start with [Writing a pyglet application](https://pyglet.readthedocs.io/en/latest/programming_guide/quickstart.html), which attaches handlers with `@window.event` and calls `pyglet.app.run()`. Draw through a `Batch`, since the docs say [you always want batched rendering](https://pyglet.readthedocs.io/en/latest/programming_guide/shapes.html) for performance. It's under the BSD license.
+### Panda3D
 
-Move things by the time since the last frame, so your game runs at the same speed at any frame rate. pygame-ce's quick start gets it in seconds by [dividing `clock.tick()` by 1000](https://pyga.me/docs/), pyglet passes it as `dt` to [scheduled functions](https://pyglet.readthedocs.io/en/latest/programming_guide/time.html#sprite-movement-techniques), and Arcade passes it as `delta_time` to [`on_update()`](https://api.arcade.academy/en/stable/api_docs/api/window.html#arcade.Window.on_update).
+Panda3D is the pick for [3D games, visualizations, and simulations](https://www.panda3d.org/). Pass on it if you're new to programming: its manual says [you must be a skilled programmer](https://docs.panda3d.org/latest/python/introduction/index#panda3d-is-not-a-beginner-s-tool-or-a-toy). Your app [inherits from `ShowBase`](https://docs.panda3d.org/latest/python/introduction/tutorial/starting-panda3d), which opens the 3D window.
+
+### Ren'Py
+
+Pick Ren'Py for visual novels and other writing-heavy games. It comes with [the features players expect](https://www.renpy.org/why.html#features-players-want) from a visual novel, like saving, rollback, and skipping. Ren'Py isn't a library you pip install: [download it and run its launcher](https://www.renpy.org/doc/html/quickstart.html), which creates and runs your projects. You write the story in Ren'Py's script language, and drop into Python with [the `python` statement](https://www.renpy.org/doc/html/python.html) for complex game logic.
+
+### pyglet
+
+Pick pyglet when you want the layer that [Arcade builds on](https://pyglet.readthedocs.io/en/latest/external_resources.html#arcade): [windowing, input, OpenGL graphics, and sound](https://pyglet.readthedocs.io/en/latest/) for games and other visually rich applications. For most games, it [needs nothing else besides Python](https://pyglet.org/). Start at [Writing a pyglet application](https://pyglet.readthedocs.io/en/latest/programming_guide/quickstart.html), which creates a `pyglet.window.Window` and lets pyglet's event loop call your handlers.
+
+### Pyxel
+
+Pick Pyxel for a retro-style pixel-art game, with the art and sound made in its own editors. Run `pyxel edit` to open [Pyxel Editor](https://github.com/kitao/pyxel/blob/main/docs/editor-manual.md), which draws images and tilemaps, composes sounds and music, and saves them to a resource file you load with `pyxel.load()`. Your script [calls `pyxel.init()` with the screen size](https://github.com/kitao/pyxel/blob/main/docs/user-guide.md#create-a-program), then `pyxel.run()` with an `update` function for each frame's state and a `draw` function for the screen.

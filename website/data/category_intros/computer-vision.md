@@ -1,24 +1,41 @@
-Start with OpenCV when you need a Python computer vision library for images and video. To train and run detection models, use Ultralytics YOLO.
+Analyze images and video with OpenCV, and train object detectors with Ultralytics. For OCR, pytesseract reads clean print, and PaddleOCR rotated or noisy scans.
 
 How to choose:
 
-- Image and video processing: OpenCV
-- Detection, segmentation, and pose models: Ultralytics YOLO
-- Vision ops inside a PyTorch model: Kornia
-- Dataset curation and model evaluation: FiftyOne
-- OCR on clean, printed documents: pytesseract
-- OCR on text in photos: EasyOCR
+- Image and video processing, feature detection, and camera work: OpenCV
+- Machine vision in a factory, like inspecting labels or guiding robots: OpenCV
+- Training your own detection, segmentation, or pose model: Ultralytics
+- Clean printed text on a CPU, with the lightest setup: pytesseract
+- Rotated, noisy, or low-resolution scans, Chinese text, and tables: PaddleOCR
+- Image operations inside a PyTorch model, on GPU batches: Kornia
+- A pretrained object detector for code that can't take AGPL: Kornia
+- Curating a dataset and finding where your model fails: FiftyOne
+- The quickest OCR to add to PyTorch code: EasyOCR
 
-OpenCV comes as [four pip packages that share the `cv2` namespace](https://github.com/opencv/opencv-python), so install only one: opencv-python for the main modules, or opencv-contrib-python to add the extra modules. If you never call `cv2.imshow` or you build your GUI with another toolkit, install the headless variant of either one, which also makes Docker images smaller.
+### OpenCV
 
-Ultralytics YOLO covers the [whole life of a model](https://docs.ultralytics.com/modes/): train, validate, predict, export, and track, from Python or the `yolo` command. Its docs recommend [starting training from a pretrained model](https://docs.ultralytics.com/modes/train/). To deploy, [export it](https://docs.ultralytics.com/modes/export/) to ONNX, TensorRT, CoreML, or another format. The code and the models you train with it are [AGPL](https://www.ultralytics.com/license), so unless you open-source your whole project, you need an Enterprise License.
+Start with OpenCV for image and video work: filtering, geometric transforms, feature detection, camera calibration, and video analysis. It fits machine vision too: OpenCV's about page lists [inspecting labels in factories and helping robots pick up objects](https://opencv.org/about/) among its uses. Move to Kornia when the same operations run on GPU batches inside a PyTorch model. Kornia's own README says [OpenCV wins single-image `uint8` CPU work](https://github.com/kornia/kornia#when-to-use-kornia). OpenCV's Python bindings [work on NumPy arrays](https://docs.opencv.org/4.x/d0/de3/tutorial_py_intro.html): `cv2.imread()` loads an image as one, so you can pass it straight to other NumPy-based libraries.
 
-Kornia is a [differentiable computer vision library like OpenCV, with strong GPU support](https://kornia.readthedocs.io/en/latest/get-started/introduction.html). Every operator works on PyTorch tensors and supports autograd, so vision ops can run on the GPU and sit inside your training loop.
+### Ultralytics
 
-FiftyOne works on the data side of a model. [Load your dataset and your model's predictions into it](https://docs.voxel51.com/user_guide/basics.html), then see where the model succeeds and fails, and find mistakes in your labels. It [integrates with Ultralytics](https://docs.voxel51.com/integrations/ultralytics.html), so you can run and fine-tune YOLO models on FiftyOne datasets.
+Pick Ultralytics to train your own object detection, segmentation, or pose model. One package covers [the full lifecycle](https://docs.ultralytics.com/modes/): training, validation, prediction, export, and tracking. Start from the `YOLO` class with pretrained weights, and fine-tune it on your own data. Ultralytics is AGPL, and its [license page](https://www.ultralytics.com/license) says you need its paid Enterprise License to use it without open-sourcing your whole project. To run a pretrained detector without those terms, Kornia ships an [Apache-licensed one](https://kornia.readthedocs.io/en/latest/models/rt_detr.html).
 
-pytesseract [wraps the Tesseract OCR engine](https://github.com/madmaze/pytesseract), which you install on its own, then put on your PATH or point `tesseract_cmd` at. Tesseract suits clean, printed text and needs no GPU. To get better results, [improve the image first](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html): Tesseract works best at 300 DPI or more, and retraining rarely helps unless you use an unusual font or a new language.
+### Kornia
 
-EasyOCR is a [general OCR that reads text in photos as well as in documents](https://www.jaided.ai/easyocr), in dozens of languages. It handles text in photos, where Tesseract struggles, but it's slow without a GPU. Create a `Reader` for your languages [once](https://github.com/JaidedAI/EasyOCR) and reuse it for every image, since that call loads the model into memory.
+Pick Kornia when image operations run inside a PyTorch model or training loop. Its FAQ says Kornia provides [differentiable operators to train networks](https://kornia.readthedocs.io/en/latest/community/faqs.html), so gradients pass through your image operations. For augmentation, [`AugmentationSequential`](https://kornia.readthedocs.io/en/latest/augmentation.html) applies one random draw to an image and its masks, boxes, and keypoints, so your labels stay in sync.
 
-Ultralytics YOLO, Kornia, and EasyOCR run on PyTorch. When you need a specific CUDA build, install PyTorch before the library, as [Ultralytics](https://docs.ultralytics.com/quickstart/) and [Kornia](https://kornia.readthedocs.io/en/latest/get-started/installation.html) recommend. EasyOCR's README says the same for Windows.
+### FiftyOne
+
+Pick FiftyOne to curate a dataset and see [where your models succeed and fail](https://docs.voxel51.com/). It works alongside the other picks rather than replacing them: you can [run your Ultralytics models](https://docs.voxel51.com/integrations/ultralytics.html) on a FiftyOne dataset. Evaluate predictions with `evaluate_detections()`, which can record results on every sample.
+
+### pytesseract
+
+Pick pytesseract for clean printed text on a CPU, with the lightest setup. It wraps the Tesseract engine, which you [install separately](https://github.com/madmaze/pytesseract#installation), and `image_to_string()` returns an image's text. Tesseract [works best at 300 DPI or more](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html), on straight and clean scans, so resize, deskew, and threshold your images with OpenCV first.
+
+### EasyOCR
+
+Pick EasyOCR for the quickest OCR in code already on PyTorch, which it runs on. When scans get hard, reach for PaddleOCR. Create one `easyocr.Reader` for your languages and reuse it, since loading the model [takes time but needs to run only once](https://github.com/JaidedAI/EasyOCR#usage).
+
+### PaddleOCR
+
+Pick PaddleOCR for hard input: rotated, noisy, or low-resolution scans, and Chinese or multilingual text. Its OCR pipeline can [correct rotated and warped pages](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) before reading them, and its document parsing turns [PDFs and images into Markdown or JSON](https://github.com/PaddlePaddle/PaddleOCR), tables included. Integrate it through the `PaddleOCR` class, since its docs keep the command line for quick tests.

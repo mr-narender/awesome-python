@@ -1,18 +1,38 @@
-Where Make would go, a Python build tool takes over, and SCons compiles C and C++. Invoke runs shell commands as tasks, and doit reruns only what changed.
+Run commands named in pyproject.toml with Poe the Poet, or tasks written in Python with Invoke. To rebuild only what changed, use doit, or Meson for compiled code.
 
 How to choose:
 
-- C, C++, or Fortran code compiled from source: SCons
-- Shell commands run as named tasks with CLI flags: Invoke
-- Tasks that rerun only when their input files change: doit
-- Your own CLI program built from tasks: Invoke
+- Short names for a project's commands, kept in pyproject.toml: Poe the Poet
+- Tasks written as Python functions that run shell commands: Invoke
+- Tasks that skip work whose input files haven't changed: doit
+- A Python package with C, C++, Cython, or Fortran code: Meson
+- Commands in one file for a project that isn't only Python: rust-just
+- Replacing Make in a C or C++ project: SCons
 
-SCons builds software from source code. Its site calls it [an improved, cross-platform substitute for the classic Make utility](https://scons.org/), with dependency analysis for C, C++, and Fortran built in. Your build file [is a Python script](https://scons.org/doc/production/HTML/scons-user/ch02s05.html#sect-sconstruct-python) named `SConstruct`: [put `Program('hello.c')` in it](https://scons.org/doc/production/HTML/scons-user/ch02.html) and run `scons`. You declare what to build, and SCons works out the build order, [whatever order you call the builders in](https://scons.org/doc/production/HTML/scons-user/ch02s05.html#sect-order-independent). For a source tree with subdirectories, [split the build into `SConscript` files](https://scons.org/doc/production/HTML/scons-user/ch14.html#sect-sconscript-files) that the top-level `SConstruct` pulls in. SCons [puts a correct build first](https://scons.org/doc/production/HTML/scons-user/pr01.html#sect-principles): by default, it [decides a file has changed from a hash of its contents](https://scons.org/doc/production/HTML/scons-user/ch06.html#sect-contentsigs), not its modification time.
+### Poe the Poet
 
-Invoke turns your project's shell commands into Python tasks. [Write them in a `tasks.py`](https://docs.pyinvoke.org/en/stable/getting-started.html#defining-and-running-task-functions) as `@task` functions whose first argument is a context, and [run commands with `c.run()`](https://docs.pyinvoke.org/en/stable/getting-started.html#running-shell-commands). [Each parameter becomes a CLI flag](https://docs.pyinvoke.org/en/stable/getting-started.html#task-parameters), and `invoke --list` shows your tasks. A task can name [pre-tasks](https://docs.pyinvoke.org/en/stable/getting-started.html#declaring-pre-tasks) to run first, like `clean` before `build`. When one flat list of tasks gets crowded, [group them into namespaces](https://docs.pyinvoke.org/en/stable/getting-started.html#creating-namespaces) with `Collection`.
+Pick Poe the Poet over Invoke when you'd rather declare your tasks than code them. It keeps them in `pyproject.toml` and [runs them in your project's virtual environment](https://poethepoet.natn.io/), so with Poetry or uv you skip `poetry run` and `uv run`. List your tasks under `[tool.poe.tasks]`, where a string is [a command run without a shell](https://poethepoet.natn.io/tasks/index.html), an array runs other tasks in order, and a `script` task calls a Python function. Then run one by name, like `poe test`.
 
-Invoke can also [power your own CLI program](https://docs.pyinvoke.org/en/stable/concepts/library.html#reusing-invoke-s-cli-module-as-a-distinct-binary), with your tasks as its commands. It [sticks to local commands](https://www.pyinvoke.org/faq.html#why-was-invoke-split-off-from-the-fabric-project) and leaves servers and network commands to a separate library built on it.
+### Invoke
 
-doit runs only what changed. [Tasks live in a `dodo.py`](https://pydoit.org/tasks.html#intro): each function whose name starts with `task_` returns a dict, and its [actions](https://pydoit.org/tasks.html#actions) are shell commands or Python functions. [List a task's `file_dep` and `targets`](https://pydoit.org/tasks.html#dependencies-targets), and doit skips it when its dependencies haven't changed and its targets exist. Inputs [don't have to be files](https://pydoit.org/dependencies.html#uptodate): an `uptodate` check such as `config_changed` reruns a task when a config string or dict changes.
+Pick Invoke when you'd rather write tasks as Python functions that run shell commands. [Make a file called `tasks.py`](https://docs.pyinvoke.org/en/latest/getting-started.html), decorate each function with `@task`, and give it a context argument as its first parameter, `c` by convention. `c.run()` runs a shell command and returns a result with its output and exit code. The function's arguments become command-line flags, and [one call can run several tasks](https://www.pyinvoke.org/), like `invoke clean build`.
 
-Looking for the tool that builds your package's wheels and publishes them to PyPI? That's packaging, covered in [Package Management](/categories/package-management/).
+### just
+
+Pick just when the project isn't only Python, or when you'd rather keep plain shell commands in their own file. [Create a `justfile`](https://just.systems/man/en/quick-start.html) in the project root and write each command under a recipe name. Then run one by name, like `just test`. A recipe can run other recipes first.
+
+### doit
+
+Pick doit when a rerun should skip tasks whose inputs haven't changed: it [tracks file dependencies](https://pydoit.org/). Write tasks in `dodo.py` as functions named `task_*` that [return dictionaries](https://pydoit.org/tasks.html): `actions` holds shell commands or Python functions, `file_dep` the input files, and `targets` the files a task creates. Run `doit`, and a second run with unchanged inputs does nothing.
+
+### Meson
+
+Pick Meson when your Python package includes compiled code, such as a C, C++, Cython, or Fortran extension. [meson-python](https://meson-python.readthedocs.io/en/latest/) is the build backend that lets pip build the package from your Meson files. [Declare the extension in `meson.build`](https://meson-python.readthedocs.io/en/latest/tutorials/introduction.html#the-meson-build-description), then set `mesonpy` as the backend in `pyproject.toml`. Meson has [its own build language](https://mesonbuild.com/), so pick SCons if you want to write the build in Python.
+
+### SCons
+
+Pick SCons to replace Make in a C or C++ project when you'd rather write the build in Python. Its `SConstruct` file is [the SCons equivalent of a Makefile](https://scons.org/doc/latest/HTML/scons-user/ch02s05.html), and it's a Python script: [`Program('hello.c')`](https://scons.org/doc/latest/HTML/scons-user/ch02.html) is a complete one. SCons [scans your source files for `#include` lines](https://scons.org/doc/latest/HTML/scons-user/ch06s02.html) and records each header it includes as a dependency, with no `make depend` step. It decides whether a file changed [by a hash of its contents](https://scons.org/doc/latest/HTML/scons-user/ch06.html), not its modification time, so touching a file doesn't trigger a rebuild.
+
+### Packaging a Python project
+
+To build or publish your own Python package, see [Package Management](/categories/package-management/).

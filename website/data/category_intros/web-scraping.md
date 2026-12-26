@@ -1,28 +1,48 @@
-To crawl a whole site, use Scrapy as your Python web scraping library; to feed pages to an LLM, Crawl4AI; to pull an article's main text, Trafilatura.
+Crawl a site and extract structured data with Scrapy. Crawl4AI turns pages into Markdown for an LLM, and browser-use lets an AI agent do a task in a browser.
 
 How to choose:
 
-- Crawling a whole site, or many sites: Scrapy
-- Web pages as clean Markdown for an LLM: Crawl4AI
-- An article's main text and metadata: Trafilatura
-- An AI agent that does a task in the browser for you: Browser Use
-- Browser automation in your own code, with plain-language steps: Stagehand
-- A browser agent that picks each action from a table of page elements: jev-ultrafast
+- Crawling a site for structured data: Scrapy
+- Pages turned into Markdown for an LLM or RAG pipeline: Crawl4AI
+- A goal an AI agent works out in a real browser: browser-use
+- Markdown or structured data from a hosted API, with no crawler to run: firecrawl-py
+- Selectors that still find elements after a redesign: Scrapling
+- HTML you already have, converted to Markdown: markdownify
 - RSS, Atom, and JSON feeds: feedparser
-- A whole HTML page as Markdown text: html2text
+- An article's main text and metadata: Trafilatura
 
-Scrapy is a framework [for crawling websites and extracting structured data](https://docs.scrapy.org/en/latest/intro/overview.html) from them, and it sends requests asynchronously. Create a project with `scrapy startproject` and [write your spiders in it](https://docs.scrapy.org/en/latest/intro/tutorial.html). When a page loads its data with JavaScript, [find the request that returns the data](https://docs.scrapy.org/en/latest/topics/dynamic-content.html) and send it yourself. Use a headless browser only when that fails. To run your spiders in production, deploy them to [Scrapyd or Zyte Scrapy Cloud](https://docs.scrapy.org/en/latest/topics/deploy.html).
+### Scrapy
 
-Crawl4AI [turns websites into clean, LLM-ready Markdown](https://docs.crawl4ai.com/). It runs Chromium headless by default, so run `crawl4ai-setup` once to install the browser. Open an `AsyncWebCrawler` in an `async with` block and [call `arun()` for each URL](https://docs.crawl4ai.com/core/quickstart/). When pages share one layout, extract the data with CSS or XPath schemas: they [do exactly what you specify](https://docs.crawl4ai.com/extraction/no-llm-strategies/), while an LLM's output can vary. Keep [LLM extraction](https://docs.crawl4ai.com/extraction/llm-strategies/), which is slower and costlier, for content an AI has to interpret.
+Pick Scrapy when the crawl itself is the job: following links across many pages and exporting the items you extract from each. Start with `scrapy startproject`, then write a spider. When a page fills in its content with JavaScript, Scrapy's docs say to [find the data source](https://docs.scrapy.org/en/latest/topics/dynamic-content.html#finding-the-data-source) and request it directly. When you can't, [fall back to a headless browser through scrapy-playwright](https://docs.scrapy.org/en/latest/topics/dynamic-content.html#using-a-headless-browser).
 
-Trafilatura [extracts a page's main text and metadata](https://trafilatura.readthedocs.io/en/latest/) and skips boilerplate like headers and footers. Call `extract()`, and pass `favor_precision=True` or `favor_recall=True` to [tune what it keeps](https://trafilatura.readthedocs.io/en/latest/usage-python.html). It works on raw HTML, so [render JavaScript pages first](https://trafilatura.readthedocs.io/en/latest/troubleshooting.html) with a browser and pass the result to `extract()`. It pairs with Scrapy: [Scrapy crawls, Trafilatura extracts](https://trafilatura.readthedocs.io/en/latest/faq.html#how-does-trafilatura-compare-to-beautifulsoup-or-scrapy).
+### Crawl4AI
 
-Browser Use is an AI browser agent: you [give it a task and an LLM](https://docs.browser-use.com/open-source/quickstart), and it runs the task in a browser. Its docs say to [be specific about the actions](https://docs.browser-use.com/open-source/customize/agent/prompting-guide) you want. Pass a Pydantic model as `output_model_schema` to get structured results. Don't take the agent's word for it: `is_successful()` is [only its own assessment](https://docs.browser-use.com/open-source/customize/agent/output-format), so check important results yourself, like whether a form really got submitted. Pass logins as `sensitive_data`, so the model [sees only placeholders](https://docs.browser-use.com/open-source/examples/templates/sensitive-data) in the text it reads. Set `use_vision=False` too, or the real values can leak through screenshots.
+Pick Crawl4AI when the pages you crawl go into an LLM or a RAG pipeline: it [turns any website into clean, LLM-ready Markdown](https://docs.crawl4ai.com/). `AsyncWebCrawler` loads each page in a headless browser, and `arun()` returns it as Markdown. For repeated, structured data, its docs say to [try a schema or regex before an LLM](https://docs.crawl4ai.com/extraction/no-llm-strategies/), which is faster and cheaper.
 
-Stagehand leaves the steps to your code: you [mix plain-language actions with regular page calls](https://docs.stagehand.dev/first-steps/introduction) in one script, and decide how much AI each step uses. Give each `act()` call [one focused action](https://docs.stagehand.dev/best-practices/prompting-best-practices), and pass credentials as variables, so their values never reach the model. To get data out, pass `extract()` a Pydantic model, and Stagehand [validates the result against it](https://docs.stagehand.dev/basics/extract).
+### browser-use
 
-feedparser parses RSS, Atom, and JSON feeds with [one function, `parse()`](https://feedparser.readthedocs.io/en/latest/introduction/), which takes a URL, a file, or a string. When you poll a feed, send back the [ETag and Last-Modified values](https://feedparser.readthedocs.io/en/latest/http-etag/) from the last response. Otherwise you download unchanged feeds again, and the publisher may ban you. Content feedparser marks as `text/plain` [hasn't been sanitized](https://feedparser.readthedocs.io/en/latest/html-sanitization/), so escape it before you render it.
+Pick browser-use when you know the goal but not the steps: you give it a task, and [the agent completes it in a real browser](https://docs.browser-use.com/open-source/introduction). Start with `Agent('<task>').run_sync()`. [The task is the agent's only instruction](https://docs.browser-use.com/open-source/agent#writing-tasks), so say where to start and what done looks like. Keep passwords out of the task text, and [pass them as secrets the agent types without seeing](https://docs.browser-use.com/open-source/secrets).
 
-html2text [converts a page of HTML into Markdown](https://github.com/Alir3z4/html2text), with options such as [`ignore_links`](https://github.com/Alir3z4/html2text/blob/master/docs/usage.md). It's GPL, while Trafilatura is [Apache](https://trafilatura.readthedocs.io/en/latest/).
+### Firecrawl
 
-Whatever you pick, tell sites who you are and go easy on them. Scrapy's docs say to [set `USER_AGENT` to a value that identifies you](https://docs.scrapy.org/en/latest/topics/practices.html#avoiding-getting-banned) and space out your requests. The feedparser docs say to [set the User-Agent to your app's name and URL](https://feedparser.readthedocs.io/en/latest/http-useragent/), and Trafilatura's to [throttle per domain and follow robots.txt](https://trafilatura.readthedocs.io/en/latest/downloads.html).
+Pick Firecrawl when you want pages as Markdown or structured data and don't want to run the crawler yourself. Its API [handles proxies, rate limits, and JavaScript-rendered pages](https://docs.firecrawl.dev/features/scrape). Start with `scrape()`. You can self-host it, but its docs say to [start with the cloud service unless infrastructure control is worth the operational work](https://docs.firecrawl.dev/contributing/open-source-or-cloud). To run the crawler inside your own Python code, pick Crawl4AI.
+
+### Scrapling
+
+Pick Scrapling when your selectors keep breaking as a site changes. Turn on its [adaptive feature](https://scrapling.readthedocs.io/en/latest/parsing/adaptive.html), and Scrapling remembers the properties of an element you tell it to save. After a redesign, it finds the most similar element, without AI. It also ships fast HTTP requests, stealth browsers, and concurrent crawling in one library. Start with `Fetcher.get()`. On an existing Scrapy project, [Scrapy keeps handling the crawling while Scrapling handles the parsing](https://scrapling.readthedocs.io/en/latest/integrations/scrapy.html).
+
+### markdownify
+
+Pick markdownify when you already have the HTML and want to decide how each tag becomes Markdown. `md(html)` converts it. To change one tag's output, [subclass `MarkdownConverter` and override its `convert_<tag>` method](https://github.com/matthewwithanm/python-markdownify#creating-custom-converters).
+
+### feedparser
+
+Pick feedparser to read RSS, Atom, and JSON feeds: its one main function, `feedparser.parse()`, takes a URL, a file, or a string. It sanitizes the HTML inside feeds, but [content marked as plain text isn't sanitized](https://feedparser.readthedocs.io/en/latest/html-sanitization/), so check each entry's content type and escape plain text before you render it.
+
+### Trafilatura
+
+Pick Trafilatura to pull an article's main text and metadata from pages you don't control: it [focuses on the actual content](https://trafilatura.readthedocs.io/en/latest/) and drops headers, footers, and boilerplate. Pass the page from `fetch_url()` to `extract()`.
+
+### Crawling politely
+
+Where a site allows crawling, [set a User-Agent that names you and lets the site's owners reach you](https://docs.scrapy.org/en/latest/topics/practices.html#avoiding-getting-banned), so they can ask you to slow down instead of blocking you. Read each site's robots.txt, drop the URLs it disallows, and [respect its crawl delay](https://trafilatura.readthedocs.io/en/latest/downloads.html).

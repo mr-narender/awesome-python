@@ -23,52 +23,25 @@ never queried, and reason records why. The file starts with a header row (name, 
 downloads, fetched_at) — package is the PyPI package the row actually
 measured ("-" for null overrides) — and every row carries the sweep
 date: a cache fetched within the last 7 days is current enough for
-audit verdicts, so only re-run when older. Cross-checks against other
-sources (fetch_pypi_downloads_via_bigquery.py,
-fetch_pypi_downloads_via_pepy.py) print to stdout and never touch the
-cache.
+audit verdicts, so only re-run when older. Cross-checks against
+pepy.tech (fetch_pypi_downloads_via_pepy.py) print to stdout and never
+touch the cache.
 
 Usage: python fetch_pypi_downloads_via_clickpy.py
 """
 
-import json
-import re
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
+import httpx2
+
+from pypi_names import PYPI_NAME_RE, load_overrides, normalize
 from readme_parser import parse_readme
 
 DATA_DIR = Path(__file__).parent / "data"
 OUT_FILE = DATA_DIR / "pypi_downloads.tsv"
-OVERRIDES_FILE = DATA_DIR / "pypi_name_overrides.json"
 README_PATH = Path(__file__).parent.parent / "README.md"
 CLICKPY_URL = "https://sql-clickhouse.clickhouse.com/?user=demo"
-
-# PyPI normalizes names to lowercase with runs of -, _, . collapsed to -.
-PYPI_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
-
-
-def normalize(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name.lower())
-
-
-def load_overrides() -> dict[str, str | None]:
-    """Load curated overrides: normalized README name -> PyPI package to measure (None = never query).
-
-    Each file entry is {"package": str | null, "reason": str | null} plus an
-    optional "badge" the website renders in place of a download count; the
-    reason is documentation only — required for null packages, optional for
-    remaps.
-    """
-    raw = json.loads(OVERRIDES_FILE.read_text())
-    return {name: entry["package"] for name, entry in raw.items()}
-
-
-def resolve(name: str) -> str | None:
-    """Map a README display name to the PyPI package to measure. None = not pip-installable."""
-    normalized = normalize(name)
-    return load_overrides().get(normalized, normalized)
 
 
 def collect_names(readme_text: str) -> list[str]:
@@ -84,8 +57,16 @@ def collect_names(readme_text: str) -> list[str]:
 
 def fetch_clickpy(names: list[str]) -> dict[str, int]:
     in_list = ", ".join(f"'{name}'" for name in names)
-    query = f"SELECT project, sum(count) AS downloads FROM pypi.pypi_downloads_per_day WHERE project IN ({in_list}) AND date >= today() - 30 GROUP BY project FORMAT JSON"
-    resp = httpx.post(CLICKPY_URL, content=query, timeout=60)
+    query = f"""
+        WITH toDate(now('UTC')) AS utc_today
+        SELECT project, sum(count) AS downloads
+        FROM pypi.pypi_downloads_per_day
+        WHERE project IN ({in_list})
+          AND date >= utc_today - 30 AND date < utc_today
+        GROUP BY project
+        FORMAT JSON
+    """
+    resp = httpx2.post(CLICKPY_URL, content=query, timeout=60)
     resp.raise_for_status()
     return {row["project"]: int(row["downloads"]) for row in resp.json()["data"]}
 
@@ -97,7 +78,7 @@ def main() -> None:
     query_names = sorted({pkg for pkg in packages.values() if pkg})
     print(f"Querying {len(query_names)} package names...")
     counts = fetch_clickpy(query_names)
-    fetched_at = date.today().isoformat()
+    fetched_at = datetime.now(UTC).date().isoformat()
     rows = "\n".join(f"{name}\t{pkg or '-'}\t{counts.get(pkg, 'NOT_FOUND') if pkg else 'NOT_FOUND'}\t{fetched_at}" for name, pkg in packages.items())
     OUT_FILE.write_text(f"name\tpackage\tdownloads\tfetched_at\n{rows}\n")
     print(f"Done. {len(counts)}/{len(query_names)} names found on PyPI. Cached to {OUT_FILE}")

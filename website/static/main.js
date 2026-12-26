@@ -1,55 +1,19 @@
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-function getScrollBehavior() {
-  return reducedMotion.matches ? "auto" : "smooth";
-}
-
 const table = document.querySelector(".table");
 // Category pages list rows in editorial (README) order until a column is sorted
 const defaultSort =
-  table && table.dataset.defaultSort === "editorial"
+  table.dataset.defaultSort === "editorial"
     ? { col: "editorial", order: "asc" }
     : { col: "downloads", order: "desc" };
 let activeSort = defaultSort;
 const searchInput = document.querySelector(".search");
+// The full placeholder is cut off on phones
+if (window.matchMedia("(max-width: 680px)").matches) {
+  searchInput.placeholder = searchInput.dataset.shortPlaceholder;
+}
 const noResults = document.querySelector(".no-results");
 const rows = document.querySelectorAll(".table tbody tr.row");
 const tbody = document.querySelector(".table tbody");
 const groupRows = document.querySelectorAll(".table tbody tr.group-row");
-
-function initRevealSections() {
-  const sections = document.querySelectorAll("[data-reveal]");
-  if (!sections.length) return;
-
-  if (!("IntersectionObserver" in window)) {
-    sections.forEach(function (section) {
-      section.classList.add("is-visible");
-    });
-    return;
-  }
-
-  const observer = new IntersectionObserver(
-    function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("is-visible");
-        observer.unobserve(entry.target);
-      });
-    },
-    {
-      threshold: 0.12,
-      rootMargin: "0px 0px -8% 0px",
-    },
-  );
-
-  sections.forEach(function (section, index) {
-    section.classList.add("will-reveal");
-    section.style.transitionDelay = Math.min(index * 70, 180) + "ms";
-    observer.observe(section);
-  });
-}
-
-initRevealSections();
 
 // Smooth scroll without hash in URL
 document.querySelectorAll("[data-scroll-to]").forEach(function (link) {
@@ -57,7 +21,7 @@ document.querySelectorAll("[data-scroll-to]").forEach(function (link) {
     const el = document.getElementById(link.dataset.scrollTo);
     if (!el) return;
     e.preventDefault();
-    el.scrollIntoView({ behavior: getScrollBehavior() });
+    el.scrollIntoView();
   });
 });
 
@@ -74,16 +38,6 @@ if (window.location.hash === "#library-index") {
   );
 }
 
-// Pause hero animations when scrolled out of view
-(function () {
-  const hero = document.querySelector(".hero");
-  if (!hero || !("IntersectionObserver" in window)) return;
-  const observer = new IntersectionObserver(function (entries) {
-    hero.classList.toggle("offscreen", !entries[0].isIntersecting);
-  });
-  observer.observe(hero);
-})();
-
 function relativeTime(isoStr) {
   const date = new Date(isoStr);
   const now = new Date();
@@ -96,25 +50,18 @@ function relativeTime(isoStr) {
   if (diffDays === 1) return "yesterday";
   if (diffDays < 30) return diffDays + " days ago";
   const diffMonths = Math.floor(diffDays / 30);
-  if (diffMonths < 12)
+  if (diffDays < 365)
     return diffMonths === 1 ? "1 month ago" : diffMonths + " months ago";
   const diffYears = Math.floor(diffDays / 365);
   return diffYears === 1 ? "1 year ago" : diffYears + " years ago";
 }
 
-document.querySelectorAll(".col-commit[data-commit]").forEach(function (td) {
-  const time = td.querySelector("time");
-  if (time) time.textContent = relativeTime(td.dataset.commit);
+document.querySelectorAll("time[datetime]").forEach(function (time) {
+  time.textContent = relativeTime(time.getAttribute("datetime"));
 });
 
-document
-  .querySelectorAll(".expand-commit time[datetime]")
-  .forEach(function (time) {
-    time.textContent = relativeTime(time.getAttribute("datetime"));
-  });
-
 let currentGroupRow = null;
-Array.prototype.forEach.call(tbody ? tbody.rows : [], function (tr) {
+Array.prototype.forEach.call(tbody.rows, function (tr) {
   if (tr.classList.contains("group-row")) currentGroupRow = tr;
   else if (tr.classList.contains("row")) tr._groupRow = currentGroupRow;
 });
@@ -129,39 +76,86 @@ rows.forEach(function (row, i) {
   row._expandRow = next;
 });
 
+function setRowOpen(row, open) {
+  row.setAttribute("aria-expanded", String(open));
+  // The homepage shows a row's description only while the row is open
+  if (isIndexDocument && row._descRow) row._descRow.hidden = !open;
+}
+
 function collapseAll() {
-  if (!tbody) return;
-  const openRows = tbody.querySelectorAll("tr.row.open");
+  const openRows = tbody.querySelectorAll('tr.row[aria-expanded="true"]');
   openRows.forEach(function (row) {
-    row.classList.remove("open");
-    row.setAttribute("aria-expanded", "false");
+    setRowOpen(row, false);
   });
 }
 
-function applyFilters() {
-  const query = searchInput ? searchInput.value.toLowerCase().trim() : "";
+function searchWords(text) {
+  // "+" and "#" stay in a word so "c++" and "c#" don't shrink to "c"
+  return text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*/gu) || [];
+}
+
+function filterProjects(query) {
+  const words = searchWords(query);
+  // A single word like "cli" can also match a project name like pgcli.
+  if (words.length < 2) return filterRows(words);
+
+  // Match the existing tags instead of reading "python cli" as "Python client".
+  const librarySuffix = ["lib", "library", "libraries"].includes(words.at(-1));
+  const topic = (librarySuffix ? words.slice(0, -1) : words)
+    .join(" ")
+    .replace(/^python /, "")
+    .replace(/ frameworks?$/, "");
+  if (topic === "cli" || topic === "command line interface") {
+    return filterRows(["cli", "development"]);
+  }
+  if (topic === "gui") return filterRows(["gui", "development"]);
+  if (["tui", "cli ui", "terminal ui", "terminal gui"].includes(topic)) {
+    return filterRows(["tui", "frameworks"]);
+  }
+
+  // Prefer full phrases like "Python Language" before trying the topic alone.
+  const count = filterRows(words);
+  if (count) return count;
+
+  // Keep package names like "python-docx" and category names like "Web Frameworks".
+  const fallback = words.slice();
+  if (/^python\s/i.test(query)) fallback.shift();
+  if (librarySuffix && fallback.length > 1) fallback.pop();
+  return fallback.length === words.length ? 0 : filterRows(fallback);
+}
+
+function filterRows(queryWords) {
+  // The leading space pins the query to the start of a word: "ai" must not match "toolchain"
+  const queryPhrase = " " + queryWords.join(" ");
+  const queryCompact = queryWords.join("");
   const descRowsVisible = !isIndexDocument;
   let visibleCount = 0;
 
-  collapseAll();
-
   // Number rows in their sorted DOM order, not the load order `rows` keeps
-  const orderedRows = tbody ? tbody.querySelectorAll("tr.row") : rows;
-  orderedRows.forEach(function (row) {
+  tbody.querySelectorAll("tr.row").forEach(function (row) {
     let show = true;
 
-    if (query) {
-      if (!row._searchText) {
-        let text = row.textContent.toLowerCase();
-        if (row._descRow) {
-          text += " " + row._descRow.textContent.toLowerCase();
-        }
-        if (row._expandRow) {
-          text += " " + row._expandRow.textContent.toLowerCase();
-        }
-        row._searchText = text;
+    if (queryWords.length) {
+      if (row._searchPhrase === undefined) {
+        const name = row.querySelector(".col-name a").textContent;
+        // Name, labels, description, and related projects: counts, dates, and URLs are not searched
+        const texts = [name];
+        row.querySelectorAll(".col-cat .tag").forEach(function (tag) {
+          texts.push(tag.textContent);
+        });
+        if (row._descRow) texts.push(row._descRow.textContent);
+        row._expandRow
+          .querySelectorAll(".expand-also-see a")
+          .forEach(function (link) {
+            texts.push(link.textContent);
+          });
+        row._searchPhrase = " " + searchWords(texts.join(" ")).join(" ");
+        row._searchName = searchWords(name).join("");
       }
-      show = row._searchText.includes(query);
+      show =
+        row._searchPhrase.includes(queryPhrase) ||
+        // A project name also matches mid-word, so "torch" finds pytorch
+        (queryCompact.length >= 3 && row._searchName.includes(queryCompact));
     }
 
     if (row.hidden !== !show) row.hidden = !show;
@@ -181,6 +175,17 @@ function applyFilters() {
     }
   });
 
+  return visibleCount;
+}
+
+let searchTimer;
+
+function applyFilters() {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+  collapseAll();
+  const visibleCount = filterProjects(searchInput.value.trim());
+
   groupRows.forEach(function (groupRow) {
     groupRow.hidden = true;
   });
@@ -190,7 +195,7 @@ function applyFilters() {
     });
   }
 
-  if (noResults) noResults.hidden = visibleCount > 0;
+  noResults.hidden = visibleCount > 0;
 
   updateURL();
 }
@@ -200,7 +205,7 @@ const isIndexDocument =
 
 function buildQueryString() {
   const params = new URLSearchParams();
-  const query = searchInput ? searchInput.value.trim() : "";
+  const query = searchInput.value.trim();
   if (query) params.set("q", query);
   if (activeSort.col !== defaultSort.col || activeSort.order !== defaultSort.order) {
     params.set("sort", activeSort.col);
@@ -221,32 +226,19 @@ function getSortValue(row, col) {
   if (col === "name") {
     return row.querySelector(".col-name a").textContent.trim().toLowerCase();
   }
-  if (col === "stars") {
-    const text = row
-      .querySelector(".col-stars")
-      .textContent.trim()
-      .replace(/,/g, "");
-    const num = parseInt(text, 10);
-    return isNaN(num) ? -1 : num;
-  }
-  if (col === "downloads") {
-    const text = row
-      .querySelector(".col-downloads")
-      .textContent.trim()
-      .replace(/,/g, "");
-    const num = parseInt(text, 10);
+  if (col === "stars" || col === "downloads") {
+    const text = row.querySelector(".col-" + col).textContent;
+    const num = parseInt(text.replace(/,/g, ""), 10);
     return isNaN(num) ? -1 : num;
   }
   if (col === "commit-time") {
-    const attr = row.querySelector(".col-commit").getAttribute("data-commit");
-    return attr ? new Date(attr).getTime() : 0;
+    const time = row.querySelector(".col-commit time");
+    return time ? new Date(time.getAttribute("datetime")).getTime() : 0;
   }
   return 0;
 }
 
 function sortRows() {
-  if (!tbody) return;
-
   const arr = Array.prototype.slice.call(rows);
   const col = activeSort.col;
   const order = activeSort.order;
@@ -290,11 +282,9 @@ function sortRows() {
 const sortHeaders = document.querySelectorAll("th[data-sort]");
 
 function updateSortIndicators() {
-  if (table) table.classList.toggle("sorted", activeSort.col !== "editorial");
+  table.classList.toggle("sorted", activeSort.col !== "editorial");
   sortHeaders.forEach(function (th) {
-    th.classList.remove("sort-asc", "sort-desc");
     if (th.dataset.sort === activeSort.col) {
-      th.classList.add("sort-" + activeSort.order);
       th.setAttribute(
         "aria-sort",
         activeSort.order === "asc" ? "ascending" : "descending",
@@ -305,50 +295,37 @@ function updateSortIndicators() {
   });
 }
 
-// Expand/collapse: event delegation on tbody
-if (tbody) {
-  tbody.addEventListener("click", function (e) {
-    // Don't toggle if clicking a link
-    if (e.target.closest("a")) return;
+tbody.addEventListener("click", function (e) {
+  if (e.target.closest("a")) return;
 
-    let row = e.target.closest("tr.row");
-    if (!row) {
-      const descRow = e.target.closest("tr.desc-row");
-      if (descRow) row = descRow.previousElementSibling;
-    }
-    if (!row) return;
+  let row = e.target.closest("tr.row");
+  if (!row) {
+    const descRow = e.target.closest("tr.desc-row");
+    if (descRow) row = descRow.previousElementSibling;
+  }
+  if (!row) return;
 
-    const isOpen = row.classList.contains("open");
-    if (isOpen) {
-      row.classList.remove("open");
-      row.setAttribute("aria-expanded", "false");
-    } else {
-      row.classList.add("open");
-      row.setAttribute("aria-expanded", "true");
-    }
-  });
+  setRowOpen(row, row.getAttribute("aria-expanded") !== "true");
+});
 
-  // Keyboard: Enter or Space on focused .row toggles expand
-  tbody.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const row = e.target.closest("tr.row");
-    if (!row) return;
-    e.preventDefault();
-    row.click();
-  });
-}
+tbody.addEventListener("keydown", function (e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.target.closest("a")) return;
+  const row = e.target.closest("tr.row");
+  if (!row) return;
+  e.preventDefault();
+  row.click();
+});
 
 const noResultsClear = document.querySelector(".no-results-clear");
-if (noResultsClear) {
-  noResultsClear.addEventListener("click", function () {
-    if (!isIndexDocument) {
-      window.location.href = "/";
-      return;
-    }
-    if (searchInput) searchInput.value = "";
-    applyFilters();
-  });
-}
+noResultsClear.addEventListener("click", function () {
+  if (!isIndexDocument) {
+    window.location.href = "/";
+    return;
+  }
+  searchInput.value = "";
+  applyFilters();
+});
 
 sortHeaders.forEach(function (th) {
   th.addEventListener("click", function () {
@@ -367,96 +344,108 @@ sortHeaders.forEach(function (th) {
   });
 });
 
-// Group headings are hidden while sorted flat or filtered out by search, so a link to one must restore them first
-document.addEventListener("click", function (e) {
-  const link = e.target.closest('a[href*="#"]');
-  if (!link || link.pathname !== location.pathname) return;
-  const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
-  const groupRow = heading ? heading.closest(".group-row") : null;
+function openEntryRow(row) {
+  if (row.hidden) {
+    searchInput.value = "";
+    applyFilters();
+  }
+  setRowOpen(row, true);
+}
+
+function revealTableTarget(hash) {
+  const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+  if (!target) return;
+  if (target.matches("tr.row")) {
+    // Decide before flushing: a just-cleared search unhides the row in applyFilters()
+    const needsScroll = target.hidden || Boolean(searchTimer);
+    if (searchTimer) applyFilters();
+    openEntryRow(target);
+    // On hashchange the browser already tried to scroll while the row was hidden.
+    if (needsScroll) target.scrollIntoView();
+    return;
+  }
+  // Sorting flattens the groups. Restore them before deciding whether the search needs clearing.
+  const groupRow = target.closest(".group-row");
   if (!groupRow) return;
   if (activeSort.col !== "editorial") {
     activeSort = defaultSort;
     sortRows();
     updateSortIndicators();
+  } else if (searchTimer) {
+    // Back can run before the latest search has updated the group rows
+    applyFilters();
+  } else if (!groupRow.hidden) {
+    return;
   }
-  if (groupRow.hidden && searchInput) {
+  if (groupRow.hidden) {
     searchInput.value = "";
     applyFilters();
   }
+  // On hashchange the browser already tried to scroll while the heading was hidden.
+  target.scrollIntoView();
+}
+
+window.addEventListener("hashchange", function () {
+  revealTableTarget(location.hash);
 });
 
-if (searchInput) {
-  let searchTimer;
-  searchInput.addEventListener("input", function () {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(applyFilters, 150);
-  });
+document.addEventListener("click", function (e) {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const link = e.target.closest('a[href*="#"]');
+  if (!link || link.pathname !== location.pathname) return;
+  revealTableTarget(link.hash);
+});
 
-  document.addEventListener("keydown", function (e) {
-    if (
-      e.key === "/" &&
-      !["INPUT", "TEXTAREA", "SELECT"].includes(
-        document.activeElement.tagName,
-      ) &&
-      !e.ctrlKey &&
-      !e.metaKey
-    ) {
-      e.preventDefault();
-      searchInput.focus();
-    }
-    if (e.key === "Escape" && document.activeElement === searchInput) {
-      searchInput.value = "";
-      applyFilters();
-      searchInput.blur();
-    }
-  });
+function scheduleFilters(e) {
+  // An input method sends input events for text the user is still composing
+  if (e.isComposing) return;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(applyFilters, 150);
 }
+searchInput.addEventListener("input", scheduleFilters);
+// Chrome sends its last input event before the composition ends
+searchInput.addEventListener("compositionend", scheduleFilters);
+
+document.addEventListener("keydown", function (e) {
+  if (
+    e.key === "/" &&
+    !["INPUT", "TEXTAREA", "SELECT"].includes(
+      document.activeElement.tagName,
+    ) &&
+    !e.ctrlKey &&
+    !e.metaKey
+  ) {
+    e.preventDefault();
+    searchInput.focus();
+  }
+  if (e.key === "Escape" && document.activeElement === searchInput) {
+    searchInput.value = "";
+    applyFilters();
+    searchInput.blur();
+  }
+});
 
 const backToTop = document.querySelector(".back-to-top");
-const resultsSection = document.querySelector("#library-index");
-const tableWrap = document.querySelector(".table-wrap");
-const stickyHeaderCell = backToTop ? backToTop.closest("th") : null;
 
-function updateBackToTopVisibility() {
-  if (!backToTop || !tableWrap || !stickyHeaderCell) return;
+// A root shrunk to the viewport's top edge meets the table only while its header is stuck there
+new IntersectionObserver(
+  function (entries) {
+    backToTop.classList.toggle("visible", entries.at(-1).isIntersecting);
+  },
+  { rootMargin: "0px 0px -100% 0px" },
+).observe(document.querySelector(".table-wrap"));
 
-  const tableRect = tableWrap.getBoundingClientRect();
-  const headRect = stickyHeaderCell.getBoundingClientRect();
-  const hasPassedHeader = tableRect.top <= 0 && headRect.bottom > 0;
-
-  backToTop.classList.toggle("visible", hasPassedHeader);
-}
-
-if (backToTop) {
-  let scrollTicking = false;
-  window.addEventListener("scroll", function () {
-    if (!scrollTicking) {
-      requestAnimationFrame(function () {
-        updateBackToTopVisibility();
-        scrollTicking = false;
-      });
-      scrollTicking = true;
-    }
-  });
-
-  window.addEventListener("resize", updateBackToTopVisibility);
-
-  backToTop.addEventListener("click", function () {
-    const target = searchInput || resultsSection;
-    if (!target) return;
-    target.scrollIntoView({ behavior: getScrollBehavior(), block: "center" });
-    if (searchInput) searchInput.focus();
-  });
-
-  updateBackToTopVisibility();
-}
+backToTop.addEventListener("click", function () {
+  searchInput.scrollIntoView({ block: "center" });
+  searchInput.focus();
+});
 
 (function () {
   const params = new URLSearchParams(location.search);
   const q = params.get("q");
   const sort = params.get("sort");
   const order = params.get("order");
-  if (q && searchInput) searchInput.value = q;
+  if (q) searchInput.value = q;
   if (
     (sort === "name" ||
       sort === "stars" ||
@@ -470,4 +459,6 @@ if (backToTop) {
     sortRows();
   }
   updateSortIndicators();
+  // Filtering can collapse entries and hide group headings.
+  if (location.hash) revealTableTarget(location.hash);
 })();
