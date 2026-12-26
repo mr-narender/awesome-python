@@ -33,10 +33,11 @@ typecheck:
 	uv run ty check website tests
 
 build:
-	uv run python website/build.py
+	uv run --no-sync python website/build.py
 
 preview: build
 	uv run watchfiles \
-		'uv run python website/build.py' \
+		'uv run --no-sync python website/build.py' \
 		README.md website/templates website/static website/data & \
-	python -m http.server -b 127.0.0.1 -d website/output/ 8000
+	trap "kill $$!; wait" EXIT; trap exit INT; \
+	uv run python -m http.server -b 127.0.0.1 -d website/output/ 8000
