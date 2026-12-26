@@ -10,7 +10,7 @@ environment, falling back to the repo-root .env. The v2 endpoint returns
 30 days present in the response across all versions. Names resolve
 through data/pypi_name_overrides.json, matching the cache sweep. pepy counts include
 mirror/CI traffic (CI filtering is a paid pepy feature), matching the
-ClickPy/BigQuery figures; pypistats.org excludes mirrors, so never mix
+ClickPy figures; pypistats.org excludes mirrors, so never mix
 the two in one comparison. Results print to stdout as TSV and are not
 cached — data/pypi_downloads.tsv stays single-source.
 
@@ -22,8 +22,9 @@ import sys
 import time
 from pathlib import Path
 
-import httpx
-from fetch_pypi_downloads_via_clickpy import resolve
+import httpx2
+
+from pypi_names import resolve
 
 ENV_FILE = Path(__file__).parent.parent / ".env"
 PEPY_URL = "https://api.pepy.tech/api/v2/projects/{name}"
@@ -59,7 +60,7 @@ def main() -> None:
             print(f"{arg}: not pip-installable per pypi_name_overrides.json, skipping", file=sys.stderr)
         else:
             names.append(pkg)
-    with httpx.Client(headers={"X-API-Key": load_api_key()}, timeout=30) as client:
+    with httpx2.Client(headers={"X-API-Key": load_api_key()}, timeout=30) as client:
         for i, name in enumerate(names):
             if i:
                 time.sleep(SECONDS_BETWEEN_REQUESTS)

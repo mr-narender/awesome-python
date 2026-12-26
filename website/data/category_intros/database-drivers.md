@@ -1,32 +1,93 @@
-PostgreSQL gets Psycopg, MySQL mysqlclient, and SQLite the built-in sqlite3. Elsewhere, use the Python database driver from your database's maker.
+Use Psycopg on PostgreSQL, or asyncpg when asyncio code needs raw speed, and mysqlclient on MySQL. For SQLite, the Python database driver is built in: sqlite3.
 
 How to choose:
 
-- PostgreSQL, from sync or async code: Psycopg
-- MySQL or MariaDB: mysqlclient, or PyMySQL for pure Python under the MIT license
-- SQLite in your app: sqlite3
-- PostgreSQL from asyncio code, when query speed comes first: asyncpg
-- Loading JSON or CSV into SQLite and reshaping its tables, from the shell or Python: sqlite-utils
-- ClickHouse: ClickHouse Connect, or clickhouse-driver for the native TCP protocol
+- PostgreSQL, from sync or asyncio code: Psycopg
+- PostgreSQL from asyncio code, for raw speed over DB-API: asyncpg
+- MySQL or MariaDB: mysqlclient
+- SQLite, through the standard library: sqlite3
+- MySQL with no C library to build, or without GPL terms: PyMySQL
+- Vector similarity search in PostgreSQL: pgvector-python
+- Every SQLite feature, through SQLite's own API: APSW
+- A SQLite database built from data you already have: sqlite-utils
+- ClickHouse: ClickHouse Connect, or clickhouse-driver for code already on the native protocol
+- SQL Server or Azure SQL: mssql-python
 - Any other database with an ODBC driver: pyodbc
 - Oracle Database: python-oracledb
-- SQL Server or Azure SQL, with no driver manager to install: mssql-python
-- Redis: redis-py
-- MongoDB: PyMongo, or Django MongoDB Backend in a Django project
-- Apache Cassandra: cassandra-driver
+- Redis, MongoDB, Neo4j, or Cassandra: redis-py, PyMongo, neo4j, or cassandra-driver
 
-Psycopg keeps the [DB-API interface](https://www.psycopg.org/psycopg3/docs/) of the older Psycopg and adds asyncio support, so sync and async code share one driver. Open a connection [in a `with` block](https://www.psycopg.org/psycopg3/docs/basic/usage.html#connection-context): it commits when the block ends, rolls back if an exception is raised, and closes the connection either way. When several threads need connections, take them from a [`ConnectionPool`](https://www.psycopg.org/psycopg3/docs/advanced/pool.html#basic-connection-pool-usage), or an `AsyncConnectionPool` in async code. Django [recommends Psycopg](https://docs.djangoproject.com/en/stable/ref/databases/#postgresql-notes) for PostgreSQL.
+### Psycopg
 
-asyncpg is built for asyncio and [speaks PostgreSQL's protocol natively](https://github.com/MagicStack/asyncpg) instead of hiding it behind the DB-API, so its API is its own, down to `$1` placeholders. In a server, [use its connection pool](https://magicstack.github.io/asyncpg/current/usage.html#connection-pools): take a connection per request with `async with pool.acquire()`, and wrap writes in `async with connection.transaction()`. Outside a transaction, each statement commits right away.
+Pick Psycopg for PostgreSQL, whether your code is sync or asyncio: its site says [new projects should use Psycopg 3](https://www.psycopg.org/). It follows DB-API 2.0, so it [presents a familiar interface](https://www.psycopg.org/psycopg3/docs/) to anyone who has used another DB-API adapter. Start with [`psycopg.connect()`](https://www.psycopg.org/psycopg3/docs/basic/usage.html), or `AsyncConnection.connect()` in asyncio code.
 
-mysqlclient is a native driver that builds against the MySQL client library, and it's [Django's recommended choice](https://docs.djangoproject.com/en/stable/ref/databases/#mysql-db-api-drivers) for MySQL. PyMySQL is [pure Python](https://github.com/PyMySQL/PyMySQL), so it installs without that library. The licenses differ, too: mysqlclient is [GPL](https://github.com/PyMySQL/mysqlclient/blob/main/LICENSE), and PyMySQL is [MIT](https://github.com/PyMySQL/PyMySQL/blob/main/LICENSE).
+### asyncpg
 
-sqlite3 ships with Python, and its docs suggest SQLite for an app's internal storage, or for [a prototype you later port](https://docs.python.org/3/library/sqlite3.html) to a larger database like PostgreSQL. Use the connection [as a context manager](https://docs.python.org/3/library/sqlite3.html#sqlite3-connection-context-manager) to commit or roll back a transaction; it doesn't close the connection, so close it yourself. sqlite-utils is [not a full ORM](https://sqlite-utils.datasette.io/en/stable/) but a set of helpers for creating a SQLite database and filling it with data, from Python or its command line. [Pipe JSON or CSV into it](https://github.com/simonw/sqlite-utils), and it creates the table for you. It also runs schema changes that SQLite's `ALTER TABLE` can't, like changing a column's type.
+Pick asyncpg when your code is all asyncio and raw speed matters more than DB-API compatibility. It [implements PostgreSQL's server protocol natively](https://github.com/MagicStack/asyncpg) and exposes its features directly, so it [doesn't support DB-API](https://magicstack.github.io/asyncpg/current/faq.html#does-asyncpg-support-db-api). Connect with [`await asyncpg.connect()`](https://magicstack.github.io/asyncpg/current/usage.html), then run queries with methods like `fetchrow()`.
 
-ClickHouse Connect is the Python driver that [ClickHouse's own docs](https://clickhouse.com/docs/integrations/language-clients/python/index) cover. It has a sync and an async client over the HTTP interface, which works through load balancers and proxies. clickhouse-driver talks ClickHouse's [native TCP protocol](https://clickhouse-driver.readthedocs.io/en/latest/) instead. To insert rows fast with it, [pass them separately](https://clickhouse-driver.readthedocs.io/en/latest/quickstart.html#inserting-data) and end the statement with `VALUES`.
+### pgvector-python
 
-pyodbc connects to [any database with an ODBC driver](https://github.com/mkleehammer/pyodbc). On macOS and Linux, install an ODBC driver manager like unixODBC first; Windows has one built in. python-oracledb is Oracle's own driver and the [successor to cx_Oracle](https://python-oracledb.readthedocs.io/en/latest/user_guide/introduction.html). Its default Thin mode [connects without Oracle Client libraries](https://python-oracledb.readthedocs.io/en/latest/user_guide/initialization.html), which is enough for most apps. mssql-python is [Microsoft's own driver](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/migrate-from-pyodbc) for SQL Server and Azure SQL. It [connects without an external driver manager](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/python-sql-driver-mssql-python) and [pools connections by default](https://github.com/microsoft/mssql-python#connection-pooling).
+Add pgvector-python when your embeddings live in PostgreSQL. It isn't a driver of its own: it [adds pgvector support](https://github.com/pgvector/pgvector-python) to Psycopg, asyncpg, SQLAlchemy, and Django, so you keep the library you already use. Enable the pgvector extension with `CREATE EXTENSION vector`, then register the vector type on your connection with `register_vector()`.
 
-redis-py is [the Python client for Redis](https://redis.io/docs/latest/develop/clients/redis-py/), with asyncio support. PyMongo is [the recommended way](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/) to work with MongoDB from Python: use `MongoClient` in sync code and [`AsyncMongoClient`](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/mongoclient/) in async code. Django MongoDB Backend is [a Django database backend](https://github.com/mongodb/django-mongodb-backend) that uses PyMongo, so your Django models live in MongoDB. Joins [don't perform well on large tables](https://django-mongodb-backend.readthedocs.io/en/latest/faq/#performance) there, so model related data as embedded models. With cassandra-driver, [use prepared statements](https://docs.datastax.com/en/developer/python-driver/latest/getting_started/#prepared-statement) for queries you run often, so Cassandra doesn't parse them again each time.
+### mysqlclient
 
-Whatever the database, create the client or pool once per process and share it. ClickHouse Connect's docs say to [create clients once at startup](https://clickhouse.com/docs/integrations/language-clients/python/driver-api#client-lifecycle-and-best-practices), and a PyMongo `MongoClient` or a redis-py `Redis` object already holds a pool. If your server forks worker processes, [create the client or pool after the fork](https://www.psycopg.org/psycopg3/docs/advanced/async.html#concurrent-operations). Pass values as query parameters. Building SQL strings yourself [opens the door to SQL injection](https://docs.python.org/3/library/sqlite3.html#sqlite3-placeholders).
+Pick mysqlclient for MySQL or MariaDB. It's backed by the MySQL C client library, and Django's MySQL backend [provides an adapter for mysqlclient](https://docs.djangoproject.com/en/stable/ref/databases/#mysql-db-api-drivers). PyMySQL's own maintainer says [a driver backed by a C library can speed up packet processing](https://github.com/PyMySQL/PyMySQL/issues/1267). It's a fork of MySQLdb with Python 3 support, so its [user guide](https://mysqlclient.readthedocs.io/user_guide.html) starts from `import MySQLdb` and `MySQLdb.connect()`.
+
+### PyMySQL
+
+Pick PyMySQL when you can't install the MySQL client library that mysqlclient builds against: PyMySQL is [pure Python](https://github.com/PyMySQL/PyMySQL). It's also MIT-licensed, where mysqlclient is GPL. Its maintainer names [gevent or eventlet code that monkey-patches sockets](https://github.com/PyMySQL/PyMySQL/issues/342) as a reason to use it.
+
+### sqlite3
+
+Use sqlite3 for SQLite unless you need SQLite-specific features. It ships with Python, and APSW's own docs suggest it [if your needs are simple](https://rogerbinns.github.io/apsw/pysqlite.html) and you want to switch databases easily. Its [tutorial](https://docs.python.org/3/library/sqlite3.html#sqlite3-tutorial) starts from `sqlite3.connect()`.
+
+### APSW
+
+Pick APSW when your code talks to SQLite alone and wants all of it. Where sqlite3 hides some of SQLite's nuances to behave like other DB-API databases, APSW [makes no effort to hide how SQLite is different](https://rogerbinns.github.io/apsw/pysqlite.html). Start with [`apsw.bestpractice`](https://rogerbinns.github.io/apsw/bestpractice.html), which configures SQLite for best performance and catches common mistakes.
+
+### sqlite-utils
+
+Reach for sqlite-utils to build a SQLite database from data you already have, from Python or the command line. Insert rows as Python dicts, and it [creates the table for you](https://sqlite-utils.datasette.io/en/latest/python-api.html). It's [not intended to be a full ORM](https://sqlite-utils.datasette.io/en/latest/): its helpers focus on creating the database and filling it with data.
+
+### ClickHouse Connect
+
+Pick ClickHouse Connect for ClickHouse: it's ClickHouse's own driver, documented on its site. It talks over the HTTP interface, which [supports HTTP load balancers, proxies, and enterprise network controls](https://clickhouse.com/docs/integrations/language-clients/python/index). It has both a synchronous `Client` and an `AsyncClient`. Start with `clickhouse_connect.get_client()`, then call `query()` and `insert()` on the client.
+
+### clickhouse-driver
+
+Keep clickhouse-driver in code already built on it, or when you need ClickHouse's native TCP protocol, which it [uses instead of HTTP](https://clickhouse-driver.readthedocs.io/en/latest/). It offers a plain `Client` with `execute()`, plus a DB-API interface.
+
+### mssql-python
+
+Pick mssql-python for SQL Server and Azure SQL. It's Microsoft's own driver, and it [connects without an external driver manager to install](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/python-sql-driver-mssql-python), where pyodbc needs an ODBC driver set up first. Microsoft also lists [native Microsoft Entra authentication](https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/migrate-from-pyodbc) among its reasons to choose it. Pass `mssql_python.connect()` a connection string, with no `DRIVER` keyword.
+
+### pyodbc
+
+Use pyodbc for databases other than SQL Server that you reach through an ODBC driver. It's a DB-API module that [makes accessing ODBC databases simple](https://github.com/mkleehammer/pyodbc). Connect with an ODBC connection string that [names the driver or a DSN](https://github.com/mkleehammer/pyodbc/wiki/Getting-started).
+
+### python-oracledb
+
+Use python-oracledb for Oracle Database. Oracle maintains it as [the renamed successor to cx_Oracle](https://python-oracledb.readthedocs.io/en/stable/user_guide/introduction.html), which its docs say not to use for new development. It [runs in Thin mode by default](https://python-oracledb.readthedocs.io/en/stable/user_guide/initialization.html), connecting directly with no Oracle Client libraries, and its docs say most applications can stay there.
+
+### redis-py
+
+redis-py is [the Python client for Redis](https://redis.io/docs/latest/develop/clients/redis-py/). Start with `redis.Redis()`, and the same package has [async and cluster clients](https://github.com/redis/redis-py) when you need them.
+
+### PyMongo
+
+PyMongo is MongoDB's official driver and [the recommended way to work with MongoDB from Python](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/). Connect with `MongoClient`, and switch to `AsyncMongoClient` for [large, highly concurrent workloads](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/reference/migration/#synchronous-versus-asynchronous) or an app built on async libraries.
+
+### Neo4j Python driver
+
+The Neo4j Python driver is [Neo4j's official library](https://neo4j.com/docs/python-manual/current/) for its graph database. Connect with `GraphDatabase.driver()`, then run Cypher queries with [`execute_query()`](https://neo4j.com/docs/python-manual/current/query-simple/). Pass values as query parameters, same as with SQL.
+
+### cassandra-driver
+
+cassandra-driver is the Python driver for Apache Cassandra, with [sync and async APIs and an object mapper](https://github.com/apache/cassandra-python-driver) in one package. Its [getting started guide](https://github.com/apache/cassandra-python-driver/blob/trunk/docs/getting_started.rst) opens a `Session` with `Cluster().connect()`.
+
+### Query parameters
+
+With any SQL database, pass values as query parameters instead of formatting them into the SQL string. The sqlite3 docs say to [always use placeholders instead of string formatting](https://docs.python.org/3/library/sqlite3.html#sqlite3-placeholders) to avoid SQL injection attacks, and the Psycopg and pyodbc docs say the same. The placeholder differs by driver: `%s` in Psycopg, mysqlclient, and PyMySQL, `?` in sqlite3 and pyodbc, and `$1` in asyncpg.
+
+### More database resources
+
+For more MySQL, PostgreSQL, and SQLite tools, see [awesome-mysql](https://github.com/shlomi-noach/awesome-mysql), [awesome-postgres](https://github.com/dhamaniasad/awesome-postgres), and [awesome-sqlite](https://github.com/planetopendata/awesome-sqlite).

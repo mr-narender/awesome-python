@@ -1,27 +1,34 @@
-Loading data from APIs and databases into a warehouse with a Python ETL library is dlt's job. Fetching stock prices for your own research is yfinance's.
+AWS SDK for pandas reads and writes DataFrames on AWS services. To load APIs, databases, and files into a warehouse, pip install dlt as your Python ETL library.
 
 How to choose:
 
-- Data from APIs and databases into a warehouse or data lake: dlt
-- Stock prices and financials for your own research: yfinance
-- pandas DataFrames in and out of AWS services: AWS SDK for pandas (awswrangler)
-- One pipeline for both batch data and live streams: Pathway
-- Chinese market data: AKShare
-- SEC filings and XBRL financial statements: EdgarTools
-- Many data providers behind one API: OpenBB
+- pandas DataFrames in and out of S3, Athena, Glue, or Redshift: AWS SDK for pandas
+- APIs, databases, or files loaded into a warehouse, lake, or database: dlt
+- Yahoo Finance prices and fundamentals, for personal or research use: yfinance
+- Data from Chinese finance sites, for academic research: AKShare
+- SEC filings and financial statements as Python objects: EdgarTools
+- Many data providers, like FRED, the IMF, and Cboe, behind one interface: OpenBB
 
-dlt [loads data from messy sources into well-structured datasets](https://dlthub.com/docs/intro), and infers the schema and data types for you. For an API, start with `dlt init rest_api duckdb`: you [declare the endpoints, pagination, and authentication](https://dlthub.com/docs/dlt-ecosystem/verified-sources/rest_api/basic), and the REST API source does the rest. Build and test on DuckDB locally, then [switch the destination](https://dlthub.com/docs/reference/explainers/how-dlt-works) when you deploy. To [pick a write disposition](https://dlthub.com/docs/general-usage/incremental-loading#how-to-choose-the-right-write-disposition), ask whether your data can change: append records that never change, and merge the ones that do. Keep credentials in `secrets.toml` or environment variables, and [never commit `secrets.toml`](https://dlthub.com/docs/general-usage/credentials/setup#secretstoml-and-configtoml).
+### AWS SDK for pandas
 
-yfinance [fetches market data from Yahoo Finance](https://github.com/ranaroussi/yfinance). Use `Ticker` for one symbol, from its price history to its financial statements, and [`download()` for several symbols](https://ranaroussi.github.io/yfinance/) at once.
+Pick AWS SDK for pandas when your data sits in AWS and your code works in pandas. It [connects DataFrames to AWS data and analytics services](https://aws-sdk-pandas.readthedocs.io/en/latest/about.html), from S3 and Athena to Glue, Redshift, and DynamoDB. You install and import it as `awswrangler`. Its main pattern is one call: `wr.s3.to_parquet()` with `dataset=True`, a database, and a table [writes the DataFrame to S3 as Parquet and registers it in the Glue Catalog](https://aws-sdk-pandas.readthedocs.io/en/latest/tutorials/005%20-%20Glue%20Catalog.html). Then `wr.athena.read_sql_query()` queries that table with SQL.
 
-awswrangler is the AWS SDK for pandas. It [connects DataFrames to AWS data and analytics services](https://aws-sdk-pandas.readthedocs.io/en/stable/about.html) like Athena, Glue, Redshift, and S3. It [leaves credentials to boto3 sessions](https://aws-sdk-pandas.readthedocs.io/en/stable/tutorials/002%20-%20Sessions.html): pass your own as `boto3_session`, or it uses the default session. Write S3 data with `wr.s3.to_parquet(..., dataset=True, database=..., table=...)`, and the dataset [goes into the Glue Catalog](https://aws-sdk-pandas.readthedocs.io/en/stable/stubs/awswrangler.s3.to_parquet.html), where Athena can query it.
+### dlt
 
-Pathway is a [Python ETL framework for stream processing](https://github.com/pathwaycom/pathway), and a Rust engine runs your Python code. To switch between batch and streaming, you [change only the data sources](https://pathway.com/developers/user-guide/introduction/batch-processing/), and the rest of the pipeline stays the same. Streaming is the standard way to run it. Data flows in once you call `pw.run()` and nothing after that call runs, so [read the results through output connectors](https://pathway.com/developers/user-guide/introduction/streaming-and-static-modes/). Pathway is under the [Business Source License](https://pathway.com/developers/user-guide/introduction/licensing-guide/), not an open-source one: production use is free within its limits, and the code converts to Apache after 4 years.
+Pick dlt to load data from REST APIs, SQL databases, cloud storage, or your own Python generators into a warehouse, lake, or database. [It's a library, not a platform](https://github.com/dlt-hub/dlt#why-dlt): you pip install it into your existing code. When a pipeline runs, dlt [infers the schema, unnests nested data into child tables](https://dlthub.com/docs/reference/explainers/how-dlt-works#normalize), and evolves it when new columns show up. [Build and test your pipeline locally with DuckDB](https://dlthub.com/docs/reference/explainers/how-dlt-works#other-notable-dlt-features), then switch the destination when you deploy.
 
-AKShare is a [Python library for financial data](https://akshare.akfamily.xyz/introduction.html) on stocks, futures, options, funds, bonds, and more, collected from public websites as you call it. Its [stock data](https://akshare.akfamily.xyz/data/stock/stock.html) centers on China, from A-shares and B-shares to the STAR Market, plus Hong Kong and US stocks. Each dataset is one function, like `ak.stock_zh_a_hist()` for A-share daily prices. Its interfaces break when those websites change, so [upgrade AKShare before you use it](https://akshare.akfamily.xyz/installation.html).
+### yfinance
 
-EdgarTools [makes SEC filings easy to access and analyze](https://edgartools.readthedocs.io/en/latest/). Start from a `Company` or a `Filing`, and `.obj()` gives you [a typed object for that form](https://github.com/dgunning/edgartools#how-it-works), with its data as pandas DataFrames. EDGAR requires an email with every request, so set your identity first, with `set_identity()` or the [`EDGAR_IDENTITY` variable](https://edgartools.readthedocs.io/en/latest/configuration/). For bulk work, [turn on local storage](https://edgartools.readthedocs.io/en/latest/guides/local-storage/), which cuts down requests and respects the SEC's rate limits.
+Pick yfinance for Yahoo Finance data in personal or research work. It [isn't affiliated with Yahoo](https://ranaroussi.github.io/yfinance/) and is meant for research and education. Its docs say the Yahoo Finance API is for personal use only, and Yahoo's terms decide your rights to the data, so read them before you build anything commercial. `yf.Ticker("MSFT")` gets one symbol's prices, financials, and options, and `yf.download()` fetches price history for several tickers at once.
 
-OpenBB's Open Data Platform [integrates proprietary, licensed, and public data sources](https://github.com/OpenBB-finance/OpenBB) and serves them to Python, a REST API, Excel, and MCP servers. Install it in a [new environment](https://docs.openbb.co/odp/python/installation), not your system Python. Pass `provider` to each query: without it, OpenBB [picks the first available provider in alphabetical order](https://docs.openbb.co/odp/python/quickstart). Most providers [need your own API key](https://docs.openbb.co/odp/python/settings/user_settings/api_keys).
+### AKShare
 
-Read the data's terms before you build a product on it, and check its numbers before you trade on them. yfinance's docs say [Yahoo's API is for personal use only](https://ranaroussi.github.io/yfinance/), AKShare says its data is [only for academic research](https://github.com/akfamily/akshare#statement), and OpenBB says its data is [not necessarily accurate](https://github.com/OpenBB-finance/OpenBB#4-disclaimer).
+Pick AKShare for financial data from Chinese sites like East Money and Sina Finance. It [collects stocks, futures, options, funds, bonds, FX, and macro data](https://akshare.akfamily.xyz/introduction.html) from those public sources and exchange websites, and returns pandas DataFrames with Chinese column names. Its docs are in Chinese, and [its statement](https://github.com/akfamily/akshare/blob/main/README_EN.md#statement) says all its data is for academic research only. To find an interface, [search the offline registry by keyword](https://github.com/akfamily/akshare/blob/main/README_EN.md#search) with `ak.search()`.
+
+### EdgarTools
+
+Pick EdgarTools for SEC EDGAR filings as structured data: it [turns a filing into a typed Python object](https://github.com/dgunning/edgartools), from financial statements to insider trades and fund holdings. The SEC asks automated tools to [declare who they are and keep to its request rate](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data). EdgarTools keeps to the rate for you, and you [identify yourself once with `set_identity()`](https://edgartools.readthedocs.io/en/latest/quickstart/), passing your name and email. Then `Company("AAPL").get_financials()` loads the annual financials from its 10-K, and `.income_statement()` returns the income statement.
+
+### OpenBB
+
+Pick OpenBB when you pull from several data providers and want one interface to all of them. You call it from Python, or [serve it as a REST API, MCP tools, and OpenBB Workspace widgets](https://docs.openbb.co/odp/python). Each data source comes as its own provider package. Import it with `from openbb import obb`, and a call returns an OBBject: [`to_dataframe()` turns it into a pandas DataFrame](https://docs.openbb.co/odp/python/quickstart/user#3-make-a-call). OpenBB's license covers its code, not the data: [each source's own terms](https://docs.openbb.co/odp/python/faqs/license) may restrict storage, redistribution, or commercial use, so check them before you pass the data on.

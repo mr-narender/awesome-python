@@ -1,12 +1,14 @@
 """Tests for fetch_github_stars module."""
 
 import json
+from datetime import UTC, datetime
+
+import httpx2
 
 from fetch_github_stars import (
     build_graphql_query,
     extract_github_repos,
     parse_graphql_response,
-    save_cache,
 )
 
 
@@ -30,17 +32,6 @@ class TestExtractGithubRepos:
         readme = "* [lib](https://github.com/org/repo#section) - Lib."
         result = extract_github_repos(readme)
         assert result == {"org/repo"}
-
-
-class TestSaveCache:
-    def test_creates_directory_and_writes_json(self, tmp_path, monkeypatch):
-        data_dir = tmp_path / "data"
-        cache_file = data_dir / "stars.json"
-        monkeypatch.setattr("fetch_github_stars.DATA_DIR", data_dir)
-        monkeypatch.setattr("fetch_github_stars.CACHE_FILE", cache_file)
-        save_cache({"a/b": {"stars": 1}})
-        assert cache_file.exists()
-        assert json.loads(cache_file.read_text(encoding="utf-8")) == {"a/b": {"stars": 1}}
 
 
 class TestBuildGraphqlQuery:
@@ -157,110 +148,124 @@ class TestParseGraphqlResponse:
         assert result["org/repo"]["last_commit_at"] == ""
 
 
-class TestMainSkipsFreshCache:
-    """Verify that main() skips fetching when all cache entries are fresh."""
+class TestMain:
+    """Verify the star data available to the deploy after a fetch."""
 
-    def test_skips_fetch_when_cache_is_fresh(self, tmp_path, monkeypatch, capsys):
-        from datetime import datetime, timedelta, timezone
-
-        from fetch_github_stars import main
-
-        # Set up a minimal README with one repo
-        readme = tmp_path / "README.md"
-        readme.write_text("* [req](https://github.com/psf/requests) - HTTP.\n")
-        monkeypatch.setattr("fetch_github_stars.README_PATH", readme)
-
-        # Pre-populate cache with a fresh entry (1 hour ago)
-        data_dir = tmp_path / "data"
-        data_dir.mkdir()
-        cache_file = data_dir / "github_stars.json"
-        now = datetime.now(timezone.utc)
-        fresh_cache = {
-            "psf/requests": {
-                "stars": 52000,
-                "owner": "psf",
-                "last_commit_at": "2025-01-01T00:00:00+00:00",
-                "fetched_at": (now - timedelta(hours=1)).isoformat(),
-            },
-            "vinta/awesome-python": {
-                "stars": 230000,
-                "owner": "vinta",
-                "last_commit_at": "2025-01-01T00:00:00+00:00",
-                "fetched_at": (now - timedelta(hours=1)).isoformat(),
-            },
-        }
-        cache_file.write_text(json.dumps(fresh_cache), encoding="utf-8")
-        monkeypatch.setattr("fetch_github_stars.CACHE_FILE", cache_file)
-        monkeypatch.setattr("fetch_github_stars.DATA_DIR", data_dir)
-        monkeypatch.setenv("GITHUB_TOKEN", "fake-token")
-
-        main()
-
-        output = capsys.readouterr().out
-        assert "0 repos to fetch" in output
-        assert "Cache is up to date" in output
-
-    def test_fetches_when_cache_is_stale(self, tmp_path, monkeypatch, capsys):
-        from datetime import datetime, timedelta, timezone
+    def _run(self, tmp_path, monkeypatch, *responses, cache=None):
         from unittest.mock import MagicMock
 
         from fetch_github_stars import main
 
-        # Set up a minimal README with one repo
         readme = tmp_path / "README.md"
         readme.write_text("* [req](https://github.com/psf/requests) - HTTP.\n")
         monkeypatch.setattr("fetch_github_stars.README_PATH", readme)
-
-        # Pre-populate cache with a stale entry (24 hours ago)
         data_dir = tmp_path / "data"
-        data_dir.mkdir()
         cache_file = data_dir / "github_stars.json"
-        now = datetime.now(timezone.utc)
-        stale_cache = {
-            "psf/requests": {
-                "stars": 52000,
-                "owner": "psf",
-                "last_commit_at": "2025-01-01T00:00:00+00:00",
-                "fetched_at": (now - timedelta(hours=24)).isoformat(),
-            },
-            "vinta/awesome-python": {
-                "stars": 230000,
-                "owner": "vinta",
-                "last_commit_at": "2025-01-01T00:00:00+00:00",
-                "fetched_at": (now - timedelta(hours=24)).isoformat(),
-            },
-        }
-        cache_file.write_text(json.dumps(stale_cache), encoding="utf-8")
+        data_dir.mkdir()
+        if cache is not None:
+            cache_file.write_text(json.dumps(cache), encoding="utf-8")
         monkeypatch.setattr("fetch_github_stars.CACHE_FILE", cache_file)
-        monkeypatch.setattr("fetch_github_stars.DATA_DIR", data_dir)
         monkeypatch.setenv("GITHUB_TOKEN", "fake-token")
 
-        # Mock httpx.Client to avoid real API calls
-        mock_response = MagicMock()
-        mock_response.json.return_value = {
-            "data": {
-                "repo_0": {
-                    "stargazerCount": 53000,
-                    "owner": {"login": "psf"},
-                    "defaultBranchRef": {"target": {"committedDate": "2025-06-01T00:00:00Z"}},
-                },
-                "repo_1": {
-                    "stargazerCount": 231000,
-                    "owner": {"login": "vinta"},
-                    "defaultBranchRef": {"target": {"committedDate": "2025-06-01T00:00:00Z"}},
-                },
-            }
-        }
-        mock_response.raise_for_status = MagicMock()
         mock_client = MagicMock()
         mock_client.__enter__ = MagicMock(return_value=mock_client)
         mock_client.__exit__ = MagicMock(return_value=False)
-        mock_client.post.return_value = mock_response
-        monkeypatch.setattr("fetch_github_stars.httpx.Client", lambda **kwargs: mock_client)
+        mock_client.post.side_effect = responses
+        monkeypatch.setattr("fetch_github_stars.httpx2.Client", lambda **kwargs: mock_client)
 
-        main()
+        try:
+            main()
+        except SystemExit as exc:
+            return cache_file, str(exc.code)
+        return cache_file, ""
 
-        output = capsys.readouterr().out
-        assert "2 repos to fetch" in output
-        assert "Done. Fetched 2 repos" in output
-        mock_client.post.assert_called_once()
+    def _http_502(self):
+        from unittest.mock import MagicMock
+
+        request = httpx2.Request("POST", "https://api.github.com/graphql")
+        response = MagicMock()
+        response.raise_for_status.side_effect = httpx2.HTTPStatusError("Bad Gateway", request=request, response=httpx2.Response(502, request=request))
+        return response
+
+    def test_writes_no_cache_file_when_nothing_was_fetched(self, tmp_path, monkeypatch):
+        # An empty {} would pass the deploy workflow's "star data exists" check and ship a site with no stars
+        cache_file, error = self._run(tmp_path, monkeypatch, self._http_502())
+        assert "Bad Gateway" in error
+        assert not cache_file.exists()
+
+    def test_writes_no_cache_file_when_response_has_no_data(self, tmp_path, monkeypatch):
+        from unittest.mock import MagicMock
+
+        # GraphQL reports some failures, such as a primary rate limit, as a 200 with only an errors array
+        response = MagicMock()
+        response.json.return_value = {"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]}
+        cache_file, _ = self._run(tmp_path, monkeypatch, response)
+        assert not cache_file.exists()
+
+    def test_keeps_a_restored_cache(self, tmp_path, monkeypatch):
+        restored = {"psf/requests": {"stars": 52000, "owner": "psf", "last_commit_at": "2025-01-01T00:00:00+00:00"}}
+        cache_file, error = self._run(tmp_path, monkeypatch, self._http_502(), cache=restored)
+        assert "Bad Gateway" in error
+        assert json.loads(cache_file.read_text(encoding="utf-8")) == restored
+
+    def _graphql_200(self, body):
+        from unittest.mock import MagicMock
+
+        response = MagicMock()
+        response.json.return_value = body
+        return response
+
+    def test_rate_limited_200_fails_and_keeps_a_restored_cache(self, tmp_path, monkeypatch, capsys):
+        restored = {"psf/requests": {"stars": 52000, "owner": "psf", "last_commit_at": "2025-01-01T00:00:00+00:00"}}
+        response = self._graphql_200({"errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}]})
+        cache_file, error = self._run(tmp_path, monkeypatch, response, cache=restored)
+        assert "rate limit exceeded" in error
+        assert json.loads(cache_file.read_text(encoding="utf-8")) == restored
+        assert "deleted/private/renamed" not in capsys.readouterr().out
+
+    def test_bad_token_exits_with_a_clear_message(self, tmp_path, monkeypatch):
+        response = httpx2.Response(401, request=httpx2.Request("POST", "https://api.github.com/graphql"))
+        _, error = self._run(tmp_path, monkeypatch, response)
+        assert "Invalid GITHUB_TOKEN" in error
+
+    def test_null_data_fails_cleanly(self, tmp_path, monkeypatch):
+        # A GraphQL execution error returns "data": null rather than leaving the key out
+        response = self._graphql_200({"data": None, "errors": [{"message": "Something went wrong while executing your query."}]})
+        cache_file, error = self._run(tmp_path, monkeypatch, response)
+        assert "Something went wrong" in error
+        assert not cache_file.exists()
+
+    def test_keeps_completed_batch_when_next_batch_fails(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("fetch_github_stars.BATCH_SIZE", 1)
+        first = self._graphql_200({"data": {"repo_0": {"stargazerCount": 10, "owner": {"login": "psf"}}}})
+        cache_file, error = self._run(tmp_path, monkeypatch, first, self._http_502())
+        assert "Bad Gateway" in error
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["psf/requests"]["stars"] == 10
+
+    def test_all_null_repos_fail_without_creating_an_empty_cache(self, tmp_path, monkeypatch):
+        response = self._graphql_200({"data": {"repo_0": None, "repo_1": None}})
+        cache_file, error = self._run(tmp_path, monkeypatch, response)
+        assert "no usable data" in error
+        assert not cache_file.exists()
+
+    def test_all_null_repos_fail_and_leave_restored_cache_intact(self, tmp_path, monkeypatch):
+        restored = {"psf/requests": {"stars": 1}, "left/readme": {"stars": 3}}
+        response = self._graphql_200({"data": {"repo_0": None, "repo_1": None}})
+        cache_file, error = self._run(tmp_path, monkeypatch, response, cache=restored)
+        assert "no usable data" in error
+        assert json.loads(cache_file.read_text(encoding="utf-8")) == restored
+
+    def test_empty_first_batch_does_not_prevent_later_fetches(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("fetch_github_stars.BATCH_SIZE", 1)
+        first = self._graphql_200({"data": {"repo_0": None}})
+        second = self._graphql_200({"data": {"repo_0": {"stargazerCount": 42, "owner": {"login": "vinta"}}}})
+        cache_file, error = self._run(tmp_path, monkeypatch, first, second)
+        assert not error
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["vinta/awesome-python"]["stars"] == 42
+
+    def test_refreshes_stars_and_keeps_a_repo_missing_from_the_response(self, tmp_path, monkeypatch):
+        cached = {"psf/requests": {"stars": 1, "fetched_at": datetime.now(UTC).isoformat()}, "vinta/awesome-python": {"stars": 2}, "left/readme": {"stars": 3}}
+        response = self._graphql_200({"data": {"repo_0": {"stargazerCount": 10, "owner": {"login": "psf"}}, "repo_1": None}})
+        cache_file, error = self._run(tmp_path, monkeypatch, response, cache=cached)
+        assert not error
+        assert {repo: entry["stars"] for repo, entry in json.loads(cache_file.read_text(encoding="utf-8")).items()} == {"psf/requests": 10, "vinta/awesome-python": 2}

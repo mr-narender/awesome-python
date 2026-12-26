@@ -1,42 +1,81 @@
-Need a Python text processing library? charset-normalizer reads text in unknown encodings, RapidFuzz does fuzzy matching, and pyparsing builds parsers.
+Decode bytes of unknown encoding with Charset Normalizer, and fix mis-decoded text with ftfy. RapidFuzz fuzzy-matches at scale; small jobs need only difflib.
 
 How to choose:
 
-- Bytes in an unknown encoding: charset-normalizer
-- Fuzzy matching against many strings: RapidFuzz
-- Parsers for your own grammar: pyparsing, or parsy for small languages
-- Text garbled by a wrong decode (mojibake): ftfy
-- Diffs, or close matches without a dependency: difflib
-- ASCII-art banners: pyfiglet
-- Translations, plus localized dates and numbers: Babel
-- Syntax highlighting: Pygments
-- Splitting and formatting SQL: sqlparse
+- Bytes in an unknown encoding: Charset Normalizer
+- Text already decoded with the wrong encoding (mojibake): ftfy
+- Fuzzy matching across many strings, or with words in a different order: RapidFuzz
+- Text diffs, or close matches from a short list with no dependency: difflib
+- What changed between two nested dicts, lists, or other Python objects: DeepDiff
+- Bytes that may not be text, identified by MIME type: chardet
+- Translating an app, or formatting numbers and dates for a locale: Babel
+- Syntax highlighting for source code: Pygments
+- Text that needs a grammar: pyparsing to pull data from well-formatted text, Lark for a language of your own
+- SQL, to format it or translate it between dialects: SQLGlot
 - Phone numbers: phonenumbers
-- URL slugs: python-slugify, or Unidecode for ASCII transliteration alone
-- Short public IDs: shortuuid, or Sqids to encode integer IDs
+- URL slugs: python-slugify, or Unidecode for plain ASCII text
+- Short, URL-safe IDs: shortuuid
 
-Decode with the encoding you know before you guess one. ftfy's docs say to [assume UTF-8](https://ftfy.readthedocs.io/en/latest/avoid.html#assume-utf-8) until proven otherwise, and charset-normalizer's FAQ calls detection [the last resort](https://charset-normalizer.readthedocs.io/en/latest/community/faq.html#should-i-bother-using-detection). For bytes you have no clue about, charset-normalizer is the detector [requests installs](https://github.com/psf/requests/blob/main/pyproject.toml). Call `from_bytes()` or `from_path()`, then `.best()` to [get the most probable result](https://charset-normalizer.readthedocs.io/en/latest/user/advanced_search.html). Its `detect()` is [backward compatible with chardet's](https://charset-normalizer.readthedocs.io/en/latest/user/getstarted.html), so switching is one import. If you stay on chardet, read large files and streams with [`UniversalDetector`](https://chardet.readthedocs.io/en/latest/usage.html).
+### Charset Normalizer
 
-ftfy fixes text that was already decoded wrong, and it [doesn't take bytes](https://ftfy.readthedocs.io/en/latest/detect.html), so it's no replacement for a detector. Call `ftfy.fix_text()`, [the function you'll use most](https://ftfy.readthedocs.io/en/latest/explain.html#ftfy.fix_text). Every fix is on by default, so [check which ones fit your text](https://ftfy.readthedocs.io/en/latest/config.html).
+Pick Charset Normalizer to read bytes whose encoding you don't know. Requests depends on it, so it's often installed already. It [doesn't try to uncover the originating encoding](https://charset-normalizer.readthedocs.io/en/latest/): it finds the one that best suits the content. Pass your bytes to [`from_bytes()`](https://charset-normalizer.readthedocs.io/en/latest/user/getstarted.html), or a file to `from_path()`, and call `.best()` on the result for the most likely decoding.
 
-RapidFuzz is a fast string matching library with a C++ core. To compare one string with a list, use the process module's `process.extractOne()` or `process.cdist()`, which is [faster than calling the scorers yourself](https://github.com/rapidfuzz/RapidFuzz). It doesn't lowercase or strip punctuation for you: pass `processor=utils.default_process` when case and punctuation shouldn't count.
+### chardet
 
-difflib ships with Python, so it works where you can't add a dependency. `get_close_matches()` returns the [good enough matches](https://docs.python.org/3/library/difflib.html#difflib.get_close_matches) for a word, and its diffs come out in unified, context, or HTML format.
+Pick chardet when some of your bytes may not be text and you want to know what they are. Besides the encoding, [every result carries a MIME type](https://chardet.readthedocs.io/en/latest/faq.html), so it can tell you a file is an image or an archive. Start with [`chardet.detect()`](https://chardet.readthedocs.io/en/latest/usage.html), which returns the encoding with a confidence score.
 
-pyparsing lets you [build the grammar in Python code](https://github.com/pyparsing/pyparsing) instead of regular expressions. Since a grammar can accept invalid input, its docs say to use it on [input you assume is well-formatted](https://pyparsing-docs.readthedocs.io/en/latest/HowToUsePyparsing.html#usage-notes). Its [best practices](https://github.com/pyparsing/pyparsing/blob/master/pyparsing/ai/best_practices.md) say to write the grammar out in BNF first. When the grammar is recursive, call `enable_packrat()` right after the import, and give results names to the fields you read back.
+### ftfy
 
-parsy combines small parsers into bigger ones. Its docs say it [excels at small languages](https://parsy.readthedocs.io/en/latest/overview.html) and is easy to read, but to look elsewhere when you need speed or good error messages. For more complex parsers, the [`@generate` decorator](https://parsy.readthedocs.io/en/latest/ref/generating.html) is both more readable and more powerful.
+Use ftfy on text that was already decoded with the wrong encoding, like `âœ”` where `✔` belongs. It's [a mojibake detector and fixer, not an encoding detector](https://ftfy.readthedocs.io/en/latest/detect.html), so it takes a `str`, never bytes. Call [`ftfy.fix_text()`](https://ftfy.readthedocs.io/en/latest/explain.html), which applies every fix it can and returns the repaired text.
 
-Babel does two jobs: gettext message catalogs, and [CLDR locale data](https://babel.pocoo.org/en/latest/intro.html) for localized dates, numbers, and names. Run the catalog steps with the `pybabel` command: [extract, init, update, and compile](https://babel.pocoo.org/en/latest/cmdline.html). Keep times in UTC, and [convert to the user's time zone](https://babel.pocoo.org/en/latest/dates.html#time-zone-support) only for input and display.
+### RapidFuzz
 
-Pygments turns code into HTML, LaTeX, ANSI, and more, as a command-line tool or a library. For HTML, it writes CSS classes instead of inline styles, so [generate the stylesheet](https://pygments.org/docs/quickstart/#example) with `HtmlFormatter().get_style_defs()`. Pick the lexer by name or file name, and [guess it](https://pygments.org/docs/quickstart/#guessing-lexers) only when you don't know the language. Pygments [doesn't guarantee how long it runs](https://pygments.org/docs/security/), so on user input, run it with a short timeout and cap how many run at once.
+Pick RapidFuzz to fuzzy-match strings in bulk, or when the same words can come in a different order. Scorers like [`token_sort_ratio()`](https://rapidfuzz.github.io/RapidFuzz/reference/fuzz.html#rapidfuzz.fuzz.token_sort_ratio) sort the words before comparing. To match a string against a list, use [the `process` module](https://github.com/rapidfuzz/RapidFuzz#process), whose `extractOne()` returns the best match.
 
-sqlparse is a [non-validating SQL parser](https://sqlparse.readthedocs.io/en/latest/): it splits scripts into statements, formats them, and walks their tokens, without assuming a SQL dialect. Use `split()`, `format()`, and `parse()`. On SQL from untrusted sources, [keep its grouping limits](https://sqlparse.readthedocs.io/en/latest/api.html#security-and-performance-considerations) as they are.
+### difflib
 
-phonenumbers is a Python port of Google's libphonenumber. Pass `parse()` the region the number was dialed from, unless it's in E.164 format. Then [check it's possible and valid](https://github.com/daviddrysdale/python-phonenumbers) with `is_possible_number()` and `is_valid_number()`.
+Use difflib, in the standard library, for text diffs and for small fuzzy-matching jobs that shouldn't add a dependency. [`unified_diff()`](https://docs.python.org/3/library/difflib.html#difflib.unified_diff) shows just the lines that changed plus a few lines of context. [`get_close_matches()`](https://docs.python.org/3/library/difflib.html#difflib.get_close_matches) returns the best "good enough" matches for a word from a list.
 
-python-slugify makes URL slugs, and Unidecode turns Unicode text into ASCII. Their licenses differ. [Unidecode is GPL](https://github.com/avian2/unidecode). python-slugify's own code is MIT, and by default it runs on text-unidecode, which offers the Artistic license or GPL. But python-slugify [switches to Unidecode](https://github.com/un33k/python-slugify) whenever it's installed.
+### DeepDiff
 
-shortuuid turns UUIDs into [short IDs for users to see](https://github.com/skorokithakis/shortuuid), and leaves out look-alike characters like l, 1, I, O, and 0. Sqids turns database keys and other integers into short IDs. Anyone can [decode them back into numbers](https://sqids.org/faq#not-recommended), so keep them away from sensitive data and user IDs. To check an ID is the canonical one, [re-encode the decoded numbers](https://sqids.org/faq#valid-ids) and compare.
+Pick DeepDiff to find what changed between two nested Python objects, like two API responses or two versions of a config. Where difflib compares lines of text, [`DeepDiff()`](https://zepworks.com/deepdiff/current/basics.html) walks through dicts and lists, and gives you the path to each value that was added, removed, or changed. To apply those changes to another object, turn the result into [a `Delta`](https://zepworks.com/deepdiff/current/delta.html).
 
-Store what these libraries generate, or pin their versions, since slugs and IDs can change between releases. python-slugify says to [pin the package and its backend](https://github.com/un33k/python-slugify), and Unidecode says to [store each slug once or lock the version](https://github.com/avian2/unidecode). Sqids says to [pass your own blocklist](https://sqids.org/faq#future-blocklist), even one identical to the default.
+### Babel
+
+Pick Babel to translate a Python app, or to format numbers and dates for each user's locale. It works with [gettext message catalogs and the CLDR locale data](https://babel.pocoo.org/en/latest/intro.html). Formatting functions like [`format_decimal()`](https://babel.pocoo.org/en/latest/numbers.html) take a locale argument. Translations go through [the `pybabel` command](https://babel.pocoo.org/en/latest/cmdline.html), which extracts your messages, keeps a catalog per language, and compiles it for your app.
+
+### Pygments
+
+Pick Pygments to syntax-highlight source code, for [code hosting, forums, wikis](https://pygments.org/), or any app that shows code. Pass your code, a lexer for its language, and a formatter to [`highlight()`](https://pygments.org/docs/quickstart/) to get HTML, and generate the matching CSS with `get_style_defs()`. Pygments [makes no guarantees on execution time](https://pygments.org/docs/security/), so on user input, run it in a process you stop after a short timeout.
+
+### pyparsing
+
+Pick pyparsing to pull data out of text in a known format, such as reports or command strings: its docs say to [use it on strings assumed to be well-formatted](https://pyparsing-docs.readthedocs.io/en/latest/HowToUsePyparsing.html). You build the grammar in Python code, and it [handles whitespace, quoted strings, and comments](https://github.com/pyparsing/pyparsing) for you. Name the parts you want, and [read them back by name](https://github.com/pyparsing/pyparsing/blob/master/pyparsing/ai/best_practices.md) from the results.
+
+### Lark
+
+Pick Lark to parse a language of your own from a written grammar. It [keeps the grammar separate from your code](https://lark-parser.readthedocs.io/en/latest/philosophy.html), in a format based on EBNF, and builds the parse tree for you. Pass your grammar to [`Lark()`](https://lark-parser.readthedocs.io/en/latest/json_tutorial.html), then call `.parse()` on your text.
+
+### SQLGlot
+
+Pick SQLGlot to format SQL, to translate it between dialects, or to read and rewrite a query as an [expression tree](https://github.com/tobymao/sqlglot/blob/main/posts/ast_primer.md). Start with [`sqlglot.transpile()`](https://github.com/tobymao/sqlglot#formatting-and-transpiling), which takes your SQL with its `read` and `write` dialects. If you parse with `parse_one()`, [always pass the dialect when you know it](https://github.com/tobymao/sqlglot#faq), or valid SQL may fail to parse.
+
+### phonenumbers
+
+Pick phonenumbers to parse, validate, and format phone numbers. It's [a Python port of Google's libphonenumber](https://github.com/daviddrysdale/python-phonenumbers). Call `parse()` with the number and the country it's dialed from, check the result with `is_valid_number()`, and format it with `format_number()`, such as E.164.
+
+### python-slugify
+
+Pick python-slugify to turn a title into a URL slug: [`slugify("C'est déjà l'été.")`](https://github.com/un33k/python-slugify) returns `c-est-deja-l-ete`.
+
+### Unidecode
+
+Pick Unidecode to turn Unicode text into plain ASCII, for legacy code that can't handle Unicode or for machine identifiers that stay readable. [`unidecode('kožušček')`](https://github.com/avian2/unidecode) returns `kozuscek`. Unidecode is GPL, and for URL slugs, python-slugify is the pick.
+
+### shortuuid
+
+Pick shortuuid for short, non-sequential IDs that users see, like in URLs. It makes a UUID with the standard library's `uuid` module and [translates it to base57](https://github.com/skorokithakis/shortuuid), leaving out look-alike characters such as l, 1, I, O, and 0. Call `shortuuid.uuid()` for a new ID.
+
+### Declared encodings first
+
+Before you hand bytes to Charset Normalizer or chardet, decode them with the encoding they declare. Charset Normalizer's FAQ says to [use the detector as a last resort](https://charset-normalizer.readthedocs.io/en/latest/community/faq.html), when you're left with no clue.

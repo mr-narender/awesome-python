@@ -1,23 +1,35 @@
-In memory, on disk, or on a cache server: the Python caching library you want is cachetools, DiskCache, or dogpile.cache. For HTTP responses, it's Hishel.
+Where the cache lives picks your Python caching library: cachetools keeps it in memory, DiskCache on local disk, and dogpile.cache in Redis or Memcached.
 
 How to choose:
 
-- Function results in one process's memory, with a size limit or a time-to-live: cachetools
-- A cache on local disk that processes on one machine share, with no server to run: DiskCache
+- Function results cached in memory, with a size limit or expiry: cachetools
+- A cache on local disk, shared by processes and kept across restarts, with no server to run: DiskCache
+- One caching API over Redis, Memcached, and other backends: dogpile.cache
 - A Django cache backend on local disk: DiskCache
-- One cache on memcached or Redis for many processes or servers: dogpile.cache
-- HTTP responses in HTTPX or Requests: Hishel
-- `Cache-Control` headers and response caching in FastAPI or another ASGI app: Hishel
-- Django querysets, invalidated when a model changes: Cacheops
+- HTTP responses, for httpx or Requests calls or an ASGI app like FastAPI: Hishel
+- Redis locks, pattern deletes, or the raw client through Django's cache: django-redis
+- Django ORM querysets, invalidated when your models change: django-cacheops
 
-cachetools offers [variants of the standard library's `@lru_cache`](https://cachetools.readthedocs.io/en/stable/) with more cache algorithms, including a `TTLCache` whose items [expire after a time-to-live](https://cachetools.readthedocs.io/en/stable/#cachetools.TTLCache). Wrap a function in [`@cached`](https://cachetools.readthedocs.io/en/stable/#cachetools.cached) and pass it the cache to use. The cache classes [aren't thread-safe](https://cachetools.readthedocs.io/en/stable/#cache-implementations), so when threads share a cache, give `@cached` a `threading.Lock`. The cache lives in your process's memory, so each worker process of a web app keeps its own copy.
+### cachetools
 
-DiskCache is a [disk and file backed cache library](https://grantjenks.com/docs/diskcache/) in pure Python, built on SQLite, with no other process to run. Create a `Cache` with a directory path: [two `Cache` objects on the same directory](https://grantjenks.com/docs/diskcache/tutorial.html#cache) can live in separate processes, so the workers on one machine share one cache. Wrap a function in [`@cache.memoize()`](https://grantjenks.com/docs/diskcache/tutorial.html#fanoutcache), which takes arguments like `lru_cache`'s. In Django, set [`diskcache.DjangoCache`](https://grantjenks.com/docs/diskcache/tutorial.html#djangocache) as the cache `BACKEND`. Keep the directory on a local disk, since SQLite [isn't recommended on NFS mounts](https://grantjenks.com/docs/diskcache/tutorial.html#caveats).
+Pick cachetools to cache function results in memory, with a size limit or an expiry time. Its decorators are [variants of the standard library's `@lru_cache`](https://cachetools.readthedocs.io/en/latest/), and the cache behind them can evict by LRU, LFU, or a per-item time-to-live. Wrap a function in [`@cached(cache=TTLCache(maxsize=1024, ttl=600))`](https://github.com/tkem/cachetools) to keep up to 1024 of its results in memory, each for 600 seconds.
 
-dogpile.cache is [a caching API over backends of any variety](https://dogpilecache.sqlalchemy.org/en/latest/), memcached and Redis among them. You ask it for a value and hand it a function that [creates the value only when needed](https://dogpilecache.sqlalchemy.org/en/latest/usage.html#overview). When the value expires, one worker regenerates it instead of every worker at once. Create a region with `make_region()` at import time, decorate functions with `@region.cache_on_arguments()`, and [call `configure()` later](https://dogpilecache.sqlalchemy.org/en/latest/usage.html#rudimentary-usage) with the backend and expiration time from your config file. When several processes share one Redis or memcached server, turn on the backend's [`distributed_lock`](https://dogpilecache.sqlalchemy.org/en/latest/api.html#dogpile.cache.backends.redis.RedisBackend) so that lock covers them all.
+### DiskCache
 
-Hishel caches HTTP responses by [RFC 9111](https://hishel.com/overview.html), the HTTP caching rules browsers follow, in both sync and async code. With HTTPX, [swap your client for Hishel's cache-enabled one](https://hishel.com/httpx.html#quick-start), or [give a client you already have its cache transport](https://hishel.com/httpx.html#cache-transports). With Requests, [mount its cache adapter](https://hishel.com/requests.html#quick-start) on a `Session`. In FastAPI, [a dependency sets `Cache-Control` headers](https://hishel.com/fastapi.html#quick-start) for browsers and CDNs, and its ASGI middleware also caches responses on your server.
+Pick DiskCache when cached data should survive a restart and be shared by the processes on one machine, with no cache server to run. It's a [disk and file backed cache library, written in pure Python](https://grantjenks.com/docs/diskcache/), and each `Cache` keeps its keys and values in a SQLite database and a directory. Two `Cache` objects can [open the same directory from separate processes](https://grantjenks.com/docs/diskcache/tutorial.html#cache). To cache a function's results, decorate it with `@cache.memoize(expire=...)`. In Django, set `BACKEND` to [`diskcache.DjangoCache`](https://grantjenks.com/docs/diskcache/tutorial.html#djangocache) and `LOCATION` to a directory.
 
-Cacheops caches Django querysets in Redis and [invalidates them](https://github.com/Suor/django-cacheops#user-content-invalidation) on `save()`, `delete()`, and many-to-many changes. [Add it to `INSTALLED_APPS`](https://github.com/Suor/django-cacheops#user-content-setup) and point it at its own Redis database, as its docs highly recommend. Turn caching on per app with `'app_name.*'`, since `'*.*'` can also cache tables you don't mean to, like migrations. Call `.cache()` on a queryset to cache it by hand, and wrap a function in [`@cached_as(Article)`](https://github.com/Suor/django-cacheops#user-content-usage) to drop its result whenever an `Article` changes.
+### dogpile.cache
 
-Plan how stale entries leave the cache, too. cachetools' decorators add a [`cache_clear()`](https://cachetools.readthedocs.io/en/stable/#memoizing-decorators) function, DiskCache [evicts every key with a given tag](https://grantjenks.com/docs/diskcache/tutorial.html#cache), and a function decorated by dogpile.cache takes [`invalidate()`](https://dogpilecache.sqlalchemy.org/en/latest/api.html#dogpile.cache.region.CacheRegion.cache_on_arguments) with the same arguments you'd call it with.
+Pick dogpile.cache when your app caches in Redis, Memcached, or another backend, and you want one API across them. It provides [a generic interface to caching backends of any variety](https://dogpilecache.sqlalchemy.org/en/latest/), built around the dogpile lock. When a value expires, one caller regenerates it, while the others read the old value or wait if there is none. [Create a region](https://dogpilecache.sqlalchemy.org/en/latest/usage.html#rudimentary-usage) with `make_region()`, pass its backend and expiration time to `configure()`, and decorate functions with `@region.cache_on_arguments()`.
+
+### Hishel
+
+Pick Hishel to cache HTTP responses, both for the calls your code makes with httpx or Requests and for your own ASGI app. It [adds caching to httpx, Requests, and ASGI apps with minimal code changes](https://github.com/karpetrosyan/hishel), in sync or async code, and keeps responses in [SQLite or Redis](https://hishel.com/storages). Start from the integration for your library: [its cache-enabled httpx client](https://hishel.com/httpx), [an adapter you mount on a Requests session](https://hishel.com/requests), or [middleware for your FastAPI app](https://hishel.com/fastapi).
+
+### django-redis
+
+Pick django-redis when your Django app caches in Redis and you want Redis features through Django's cache. It's [a full-featured Redis cache and session backend for Django](https://github.com/jazzband/django-redis). [Set `BACKEND` to `django_redis.cache.RedisCache`](https://github.com/jazzband/django-redis#configure-as-cache-backend) and `LOCATION` to a `redis://` URL. On top of Django's cache API, it adds [distributed locks](https://github.com/jazzband/django-redis#locks) with `cache.lock()`, [`delete_pattern()`](https://github.com/jazzband/django-redis#scan--delete-keys-in-bulk) to delete keys by glob pattern, and [raw access to the Redis client](https://github.com/jazzband/django-redis#raw-client-access) with `get_redis_connection()`.
+
+### django-cacheops
+
+Pick django-cacheops to cache Django ORM querysets and have them invalidated for you. It [listens on model signals](https://github.com/Suor/django-cacheops#invalidation) and invalidates the affected caches on `save()`, `delete()`, and many-to-many changes, and it tries to keep querysets cached when a change can't affect them. It keeps this cache in Redis. Add `cacheops` to `INSTALLED_APPS`, then turn caching on per model or app in `CACHEOPS`. Its README recommends [restricting by app with `'app_name.*'`](https://github.com/Suor/django-cacheops#setup) over `'*.*'`, which can cache tables you don't know about, like the migrations table.

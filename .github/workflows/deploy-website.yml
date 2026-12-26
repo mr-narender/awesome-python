@@ -3,6 +3,15 @@ name: Deploy Website
 on:
   push:
     branches: [master]
+    paths:
+      - .github/workflows/deploy-website.yml
+      - Makefile
+      - README.md
+      - SPONSORSHIP.md
+      - pyproject.toml
+      - uv.lock
+      - "website/**"
+      - "!website/tests/**"
   schedule:
     - cron: "0 0 * * *"
 
@@ -24,18 +33,17 @@ jobs:
       url: https://awesome-python.com/
     steps:
       - uses: actions/checkout@v7
+        with:
+          # build.py reads each page's last change from git history for the sitemap's lastmod
+          fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --group build --locked
-
-      - name: Run tests
-        if: github.event_name == 'schedule'
-        run: make test
 
       - name: Get date
         id: date
@@ -43,7 +51,7 @@ jobs:
 
       - name: Restore star data cache
         id: cache-stars
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: website/data/github_stars.json
           key: github-stars-${{ steps.date.outputs.today }}
@@ -58,7 +66,7 @@ jobs:
 
       - name: Save star data cache
         if: steps.fetch-stars.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: website/data/github_stars.json
           key: github-stars-${{ steps.date.outputs.today }}
@@ -72,7 +80,7 @@ jobs:
           python -m json.tool website/data/github_stars.json > /dev/null
 
       - name: Restore PyPI download data cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: website/data/pypi_downloads.tsv
           key: pypi-downloads-${{ steps.date.outputs.today }}
@@ -85,7 +93,7 @@ jobs:
 
       - name: Save PyPI download data cache
         if: steps.fetch-downloads.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: website/data/pypi_downloads.tsv
           key: pypi-downloads-${{ steps.date.outputs.today }}
@@ -94,9 +102,9 @@ jobs:
         run: make build
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: website/output/
 
       - name: Deploy to GitHub Pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

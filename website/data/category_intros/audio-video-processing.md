@@ -1,27 +1,44 @@
-Each job has its own pick: librosa is the Python audio processing library for music analysis, MoviePy edits video from a script, and Mutagen tags audio files.
+Python audio processing often pairs two libraries: soundfile reads and writes audio files, and librosa analyzes them. MoviePy edits video from a script.
 
 How to choose:
 
-- Cutting, joining, and fading audio files: pydub
-- Music and audio analysis: librosa
-- Editing video or making GIFs from a script: MoviePy
-- Real-time video from cameras and network streams: VidGear
-- Reading and writing tags across formats: Mutagen
-- Reading tags only: tinytag
-- Tagging and organizing your music collection: beets
+- Reading and writing audio files as NumPy arrays: soundfile
+- Spectrograms, pitch, onsets, tempo, and beats: librosa
+- Existing code that cuts, fades, and joins clips with AudioSegment: Pydub
+- Decoding video frames into NumPy, or remuxing without re-encoding: PyAV
+- Cutting scenes, adding titles, and compositing clips from a script: MoviePy
+- Writing tags in MP3, FLAC, MP4, Ogg, and other formats: Mutagen
+- Reading tags and duration, without writing them: tinytag
+- Sorting a music collection and fixing its tags from MusicBrainz: beets
 
-pydub gives you a simple, high-level interface to cut, join, and fade audio. It opens and saves WAV files in pure Python, but [other formats like MP3 need FFmpeg](https://github.com/jiaaro/pydub#dependencies), so install FFmpeg with it. An AudioSegment is [immutable](https://github.com/jiaaro/pydub#quickstart): every operation returns a new one, so you can chain them, and every length and position is in milliseconds.
+### soundfile
 
-librosa gives you [the foundational algorithms and tools for music information retrieval](https://librosa.org/doc/latest/index.html). By default, `librosa.load` resamples the signal and mixes stereo down to mono, and those defaults [suit most analysis tasks](https://librosa.org/doc/latest/auto_tutorials/01-intro/01-load.html); pass `sr=None` to keep the file's own sampling rate. When you need more control than `load` gives you, such as writing files, [its docs recommend using its audio I/O backend directly](https://librosa.org/doc/latest/ioformats.html).
+Pick soundfile to read and write audio files as NumPy arrays. librosa's own docs point to it too: [for writing files, or for reading with more flexibility than `librosa.load()` gives](https://librosa.org/doc/latest/ioformats.html), they send you to soundfile. Unlike librosa's loader, soundfile doesn't resample, so you get the file at its own sample rate. [`sf.read()`](https://python-soundfile.readthedocs.io/en/latest/#read-write-functions) returns the samples and their sample rate, and `sf.write()` saves them in any format libsndfile supports, like WAV or FLAC.
 
-MoviePy is for [automating video editing](https://zulko.github.io/moviepy/getting_started/quick_presentation.html): processing many videos, composing them in complicated ways, or making videos and GIFs on a web server. A script loads clips, modifies them, puts them together, and writes the result. Modifying a clip [returns a new clip and leaves the original alone](https://zulko.github.io/moviepy/user_guide/modifying.html), and the computation happens at the final render. Open file clips in a `with` block, or [call `close()`](https://zulko.github.io/moviepy/user_guide/loading.html) when you're done, since each one holds a subprocess and a lock on the file. MoviePy can't stream video. For frame-by-frame analysis, its docs send you to a computer vision library.
+### librosa
 
-VidGear is a framework for [real-time media applications](https://abhitronix.github.io/vidgear/latest/) built on OpenCV and FFmpeg. All its APIs [keep OpenCV's coding syntax](https://abhitronix.github.io/vidgear/latest/switch_from_cv/). Each task has [its own gear](https://abhitronix.github.io/vidgear/latest/gears/): CamGear reads cameras, network streams, and streaming sites in multiple threads. WriteGear writes frames to a video file or network stream, and StreamGear transcodes video into adaptive streaming formats. [Install OpenCV first](https://abhitronix.github.io/vidgear/latest/installation/pip_install/), since the core functions need it.
+Pick librosa to analyze music and other audio. It provides [the foundational algorithms for music information retrieval](https://librosa.org/doc/latest/index.html), and its [tutorials](https://librosa.org/doc/latest/auto_tutorials/index.html) cover spectrograms, pitch, onsets, harmony, and rhythm. Load your files with `librosa.load()`, which returns the signal as a NumPy array plus its sample rate. For analysis, [keep its default sample rate and mono mix](https://librosa.org/doc/latest/auto_tutorials/01-intro/01-load.html), which are designed to work with librosa's other defaults.
 
-Mutagen reads and writes tags with [roughly the same API across all tag formats](https://mutagen.readthedocs.io/en/latest/). `mutagen.File` [guesses the file type](https://mutagen.readthedocs.io/en/latest/user/gettingstarted.html). ID3 tags in MP3 files are highly structured; for common keys, use [the simpler EasyID3 interface](https://mutagen.readthedocs.io/en/latest/user/id3.html). Mutagen is GPL-licensed; if you only read tags, MIT-licensed tinytag avoids that.
+### Pydub
 
-tinytag only reads metadata, and [writing support will not be added](https://github.com/tinytag/tinytag): its README points you to Mutagen for that. It's pure Python with no dependencies and gives you the same API for every format. `TinyTag.get()` returns an object with attributes like `artist` and `duration`.
+Keep Pydub for code that already edits clips with its `AudioSegment`. Its [quickstart](https://github.com/jiaaro/pydub#quickstart) slices audio by milliseconds, joins clips with `+` or a crossfade, and fades them in and out. It opens and saves WAV in pure Python, and [needs FFmpeg for MP3 and other formats](https://github.com/jiaaro/pydub#dependencies).
 
-beets is a command-line music library manager, not a library you import: it [catalogs your collection and improves its metadata](https://beets.io/) as it goes. Install it [as a standalone tool](https://beets.readthedocs.io/en/stable/guides/installation.html), isolated from your system Python and other packages. `beet import` can modify and move your files, so [back up first and import a few albums at a time](https://beets.readthedocs.io/en/stable/guides/main.html). [Plugins](https://beets.readthedocs.io/en/stable/plugins/index.html) add commands, fetch extra data during import, and add metadata sources.
+### PyAV
 
-FFmpeg sits under most of these projects: pydub needs it for any format other than WAV, MoviePy runs on it, and VidGear's WriteGear and StreamGear wrap it. When you only want to convert a video file or turn images into a movie, [call FFmpeg directly](https://zulko.github.io/moviepy/getting_started/quick_presentation.html). MoviePy's own docs say it's faster and uses less memory than going through MoviePy.
+Pick PyAV when your code needs [direct and precise access](https://pyav.basswood.io/docs/stable/) to a media file's containers, streams, packets, codecs, and frames. It's a Pythonic binding for FFmpeg. Open a file with `av.open()`, decode its frames, and [convert each one with `frame.to_ndarray()`](https://pyav.basswood.io/docs/stable/cookbook/numpy.html) to process it in NumPy. To move streams into another container without re-encoding them, [remux their packets](https://pyav.basswood.io/docs/stable/cookbook/basics.html#remuxing), which keeps the source's full quality.
+
+### MoviePy
+
+Pick MoviePy to [automate video editing](https://zulko.github.io/moviepy/getting_started/quick_presentation.html#do-i-need-moviepy) from a script: cutting scenes, adding titles and end credits, compositing clips, or rendering videos and GIFs on a web server. Its docs also say it isn't the best fit for frame-by-frame analysis; for that, PyAV hands you each decoded frame. A [typical MoviePy script](https://zulko.github.io/moviepy/getting_started/quick_presentation.html#example-code) loads files as clips, modifies them, composites them, and renders the result.
+
+### Mutagen
+
+Pick Mutagen to write tags, through [an API that is roughly the same across tag formats](https://mutagen.readthedocs.io/en/latest/#why-mutagen), from MP3's ID3 to FLAC, MP4, and Ogg. [Open a file](https://mutagen.readthedocs.io/en/latest/user/gettingstarted.html) with `mutagen.File()`, which guesses its format, or with a format class like `FLAC`, set a key like `audio["title"]`, and call `audio.save()`.
+
+### tinytag
+
+Pick tinytag when you only read metadata. It [only provides the minimum needed for reading](https://github.com/tinytag/tinytag#usage) and is MIT-licensed, while [Mutagen is GPL](https://mutagen.readthedocs.io/en/latest/). `TinyTag.get()` returns an object with fields like `tag.artist` and `tag.duration`. To write tags, its README points you to Mutagen.
+
+### beets
+
+Pick beets to organize a music collection, not to tag files from your own code. It's [a media library management system](https://beets.readthedocs.io/en/latest/) you run as the `beet` command. Its getting-started guide [recommends an autotagger plugin](https://beets.readthedocs.io/en/latest/guides/main.html#basic-configuration), with MusicBrainz as a good first choice. Then [import a few albums at a time](https://beets.readthedocs.io/en/latest/guides/main.html#choose-your-import-method): the autotagger looks up each album and corrects its tags.
