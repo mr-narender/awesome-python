@@ -165,6 +165,17 @@ def test_project_search(page: Page, query: str, names: list[str]) -> None:
     expect(page.get_by_text("No projects match your search.")).to_be_visible(visible=not names)
 
 
+def test_search_url_preserves_default_order_and_supports_explicit_sort(page: Page) -> None:
+    page.goto("/")
+    rows = page.locator("tr.row:visible .col-name a")
+    expected = [name for name in rows.all_inner_texts() if name.startswith("widget")]
+    assert len(expected) > 1
+    page.goto("/?q=widget")
+    assert rows.all_inner_texts() == expected
+    page.goto("/?q=widget&sort=name&order=desc")
+    assert rows.all_inner_texts() == sorted(expected, reverse=True)
+
+
 @pytest.mark.only_browser("chromium")
 def test_search_waits_for_composition_to_end(page: Page) -> None:
     page.goto("/")
@@ -245,6 +256,15 @@ def test_sort_by_number_or_date(page: Page, column: str, names: list[str]) -> No
     page.goto("/categories/repositories/")
     page.get_by_role("button", name=column).click()
     assert page.locator("tr.row .col-name a").all_inner_texts() == names
+
+
+def test_homepage_is_built_in_downloads_order(page: Page) -> None:
+    page.goto("/")
+    names = page.locator("tr.row .col-name a")
+    built = names.all_inner_texts()
+    # main.js skips sorting in the default order, but an explicit sort in the URL always runs
+    page.goto("/?sort=downloads&order=desc")
+    assert names.all_inner_texts() == built
 
 
 def test_enter_on_link_in_row_follows_link(page: Page, base_url: str) -> None:
