@@ -147,6 +147,14 @@ def page(page: Page, base_url: str) -> Page:
         ("python client library", ["jumpstarter"]),
         ("python cli library", ["click"]),
         ("python-scrapy", []),
+        # Words in any order, with others between them
+        ("requests httpx", ["httpx"]),
+        ("python redis client library", ["redis"]),
+        ("requests httpx python", ["httpx"]),
+        # Every word has to match the same project
+        ("scrapy requests", []),
+        # "stale" has the same words apart, but a phrase match comes first
+        ("has a day", ["fresh"]),
         ("python web scraping library?", ["scrapy"]),
         # Every project's URL has "example"
         ("example", []),
@@ -177,20 +185,31 @@ def test_search_url_preserves_default_order_and_supports_explicit_sort(page: Pag
 
 
 @pytest.mark.only_browser("chromium")
-def test_search_waits_for_composition_to_end(page: Page) -> None:
+def test_search_waits_for_composition_to_end(page: Page, base_url: str) -> None:
     page.goto("/")
-    page.locator(".search").focus()
+    page.clock.pause_at(60_000)
+    # Start composing while the previous keystroke still has a pending search
+    page.locator(".search").press("d")
     rows = page.locator("tr.row:visible")
     total = rows.count()
     # Playwright has no input method API, and only Chromium speaks CDP
     cdp = page.context.new_cdp_session(page)
-    cdp.send("Input.imeSetComposition", {"text": "django", "selectionStart": 6, "selectionEnd": 6})
+    cdp.send("Input.imeSetComposition", {"text": "jango", "selectionStart": 5, "selectionEnd": 5})
     expect(page.locator(".search")).to_have_value("django")
     page.clock.run_for(DEBOUNCE_MS)
     assert rows.count() == total
-    cdp.send("Input.insertText", {"text": "django"})
+    assert page.url == f"{base_url}/"
+    cdp.send("Input.insertText", {"text": "jango"})
     page.clock.run_for(DEBOUNCE_MS)
+    assert page.url == f"{base_url}/?q=django"
     assert rows.locator(".col-name a").all_inner_texts() == ["django"]
+
+
+def test_topbar_brand_resets_the_homepage(page: Page, base_url: str) -> None:
+    page.goto("/?q=widget")
+    page.get_by_role("navigation", name="Site").get_by_role("link", name="Awesome Python").click()
+    expect(page).to_have_url(f"{base_url}/")
+    expect(page.locator(".search")).to_have_value("")
 
 
 def test_sorted_rows_are_numbered_from_one(page: Page) -> None:
@@ -476,6 +495,10 @@ class TestGroupHeading:
         jump_link.click()
         expect(heading).to_be_in_viewport()
         expect(header).not_to_have_attribute("aria-sort", "ascending")
+        mocker = page.locator("tr.group-row:has(#mocks) + tr.row")
+        expect(mocker).to_contain_text("mocker")
+        mocker.click()
+        expect(mocker).to_have_attribute("aria-expanded", "true")
 
     def test_jump_link_in_new_tab_keeps_sort(self, page: Page, jump_link: Locator) -> None:
         header = self.sort_by_name(page)

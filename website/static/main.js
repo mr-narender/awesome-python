@@ -106,35 +106,43 @@ function filterProjects(query) {
     .replace(/^python /, "")
     .replace(/ frameworks?$/, "");
   if (topic === "cli" || topic === "command line interface") {
-    return filterRows(["cli", "development"]);
+    return filterRows(["cli development"]);
   }
-  if (topic === "gui") return filterRows(["gui", "development"]);
+  if (topic === "gui") return filterRows(["gui development"]);
   if (["tui", "cli ui", "terminal ui", "terminal gui"].includes(topic)) {
-    return filterRows(["tui", "frameworks"]);
+    return filterRows(["tui frameworks"]);
   }
 
   // Prefer full phrases like "Python Language" before trying the topic alone.
-  const count = filterRows(words);
+  const count = filterRows([words.join(" ")]);
   if (count) return count;
 
   // Keep package names like "python-docx" and category names like "Web Frameworks".
   const fallback = words.slice();
   if (/^python\s/i.test(query)) fallback.shift();
   if (librarySuffix && fallback.length > 1) fallback.pop();
-  return fallback.length === words.length ? 0 : filterRows(fallback);
+  if (fallback.length < words.length) {
+    const fallbackCount = filterRows([fallback.join(" ")]);
+    if (fallbackCount) return fallbackCount;
+  }
+
+  // Match the words separately only now: "web frameworks" would also find scrapers.
+  // Few rows mention Python, so requiring it would hide good matches.
+  const topicWords = fallback.filter(function (word) {
+    return word !== "python";
+  });
+  return topicWords.length < 2 ? 0 : filterRows(topicWords);
 }
 
-function filterRows(queryWords) {
-  // The leading space pins the query to the start of a word: "ai" must not match "toolchain"
-  const queryPhrase = " " + queryWords.join(" ");
-  const queryCompact = queryWords.join("");
+// Shows the rows that match every phrase
+function filterRows(phrases) {
   const descRowsVisible = !isIndexDocument;
   let visibleCount = 0;
 
   rows.forEach(function (row) {
     let show = true;
 
-    if (queryWords.length) {
+    if (phrases.length) {
       if (row._searchPhrase === undefined) {
         const name = row.querySelector(".col-name a").textContent;
         // Name, labels, description, and related projects: counts, dates, and URLs are not searched
@@ -151,10 +159,13 @@ function filterRows(queryWords) {
         row._searchPhrase = " " + searchWords(texts.join(" ")).join(" ");
         row._searchName = searchWords(name).join("");
       }
-      show =
-        row._searchPhrase.includes(queryPhrase) ||
+      show = phrases.every(function (phrase) {
+        // The leading space pins the phrase to the start of a word: "ai" must not match "toolchain"
+        if (row._searchPhrase.includes(" " + phrase)) return true;
         // A project name also matches mid-word, so "torch" finds pytorch
-        (queryCompact.length >= 3 && row._searchName.includes(queryCompact));
+        const compact = phrase.replaceAll(" ", "");
+        return compact.length >= 3 && row._searchName.includes(compact);
+      });
     }
 
     if (row.hidden !== !show) row.hidden = !show;
@@ -179,9 +190,13 @@ function filterRows(queryWords) {
 
 let searchTimer;
 
-function applyFilters() {
+function cancelPendingSearch() {
   clearTimeout(searchTimer);
   searchTimer = undefined;
+}
+
+function applyFilters() {
+  cancelPendingSearch();
   collapseAll();
   const visibleCount = filterProjects(searchInput.value.trim());
 
@@ -262,18 +277,19 @@ function sortRows() {
     return order === "desc" ? -cmp : cmp;
   });
 
-  const frag = document.createDocumentFragment();
+  // Detach the body once so each row move stays out of the live table.
+  tbody.remove();
   let lastGroupRow = null;
   rows.forEach(function (row) {
     if (col === "editorial" && row._groupRow && row._groupRow !== lastGroupRow) {
-      frag.appendChild(row._groupRow);
+      tbody.appendChild(row._groupRow);
       lastGroupRow = row._groupRow;
     }
-    frag.appendChild(row);
-    if (row._descRow) frag.appendChild(row._descRow);
-    if (row._expandRow) frag.appendChild(row._expandRow);
+    tbody.appendChild(row);
+    if (row._descRow) tbody.appendChild(row._descRow);
+    if (row._expandRow) tbody.appendChild(row._expandRow);
   });
-  tbody.appendChild(frag);
+  table.appendChild(tbody);
   applyFilters();
 }
 
@@ -397,10 +413,12 @@ document.addEventListener("click", function (e) {
 function scheduleFilters(e) {
   // An input method sends input events for text the user is still composing
   if (e.isComposing) return;
-  clearTimeout(searchTimer);
+  cancelPendingSearch();
   searchTimer = setTimeout(applyFilters, 150);
 }
 searchInput.addEventListener("input", scheduleFilters);
+// A timer from the previous keystroke would read the unfinished text
+searchInput.addEventListener("compositionstart", cancelPendingSearch);
 // Chrome sends its last input event before the composition ends
 searchInput.addEventListener("compositionend", scheduleFilters);
 
