@@ -25,6 +25,7 @@ Skip this search when the run only judges named proposals. Otherwise do it first
 - the official Python docs, and the docs of the frameworks and services the job involves
 - the listed entries' own docs, for successors and comparison pages
 - recent write-ups and discussions by people who use the tools
+- the "You might also like" list on a listed entry's Trendshift page, as a lead and never as evidence, since it picks similar repos in any language. Open <https://trendshift.io> in a browser and search for `{owner}/{repo}`: page URLs use numeric IDs, and its `robots.txt` disallows `/api/`.
 
 An unlisted tool that does the job and could hold a slot becomes a `candidate` row whose `source` is the page that named it (row kinds are the `preview-verdicts` skill's). A common job in the section that no use case covers becomes a `structure` row seeded `park`, unless the maintainer already declined that use case (`git log -i --grep=<topic>`).
 
@@ -46,7 +47,7 @@ Fetch all of it for every entry and candidate before judging any. Run every comm
 - **Who names it**, for every candidate and every tier call: find people outside the project who chose it for this job. Search results and their summaries only lead to a page; open it and cite what it says, with its author and date.
   - **Projects that depend on it**: the `required` importers from `import_counts.py`. Leave out ones by the same author (Flask-SocketIO requires python-socketio, and Miguel Grinberg writes both), and count `optional` ones as weak evidence.
   - **Other projects' official docs**: web search limited to the domains of the frameworks and services the job involves. socket.io's own docs list python-socketio as the Python server. Official pages can lag, so check that they are current.
-  - **Developers' own experience**: web search, plus Hacker News comments at `https://hn.algolia.com/api/v1/search?query=<name>&tags=comment`. Search for people leaving it ("moved away from <name>") as well as adopting it. These are often scarce, so write "none found" rather than count silence against it.
+  - **Developers' own experience**: web search, plus Hacker News comments at `https://hn.algolia.com/api/v1/search?query=<name>&tags=comment&typoTolerance=false&queryType=prefixNone`. Keep the last two parameters: without them, none of the top 20 results for `moto` contained the word. When the name means something else too, add a word from the job, as in `moto%20aws`, since `moto` alone finds Motorola phones. Search for people leaving it ("moved away from <name>") as well as adopting it. These are often scarce, so write "none found" rather than count silence against it.
   - **Not evidence**: a vendor's comparison or an unsigned "best tools" page, since vendors tend to rank themselves first.
 - **PyPI identity** (`https://pypi.org/pypi/{name}/json`), wherever the display name might not be the canonical package or a famous entry's count looks off (too small, or absurdly round). The sweep looks up display names, so a wrong one silently measures a squatter or a dead predecessor. Map such a name to the canonical package in `website/data/pypi_name_overrides.json` with a reason and re-run the sweep, so the fix outlasts this audit and every compared count still comes from ClickPy. A name already mapped there is kept on purpose, so don't propose renaming it.
 
