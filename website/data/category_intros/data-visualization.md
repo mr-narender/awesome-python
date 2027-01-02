@@ -1,36 +1,63 @@
-Pick your Python data visualization library by where the chart goes. Papers take Matplotlib figures, web pages take plotly charts, and data apps use Streamlit.
+Among Python data visualization libraries, Matplotlib draws figures you publish or print, and Plotly interactive charts. Streamlit turns a script into a dashboard.
 
 How to choose:
 
-- Figures for papers and reports: Matplotlib
-- Interactive charts on a web page: plotly
-- Data dashboards and apps: Streamlit
-- Statistical charts from a dataframe: seaborn
-- Charts declared from dataframe columns: Vega-Altair
-- Interactive plots that call back into Python: Bokeh
-- Maps in any projection: Cartopy
-- Graph diagrams laid out by Graphviz: PyGraphviz
-- Knowledge graph of a codebase: graphify
-- Demos for machine learning models: Gradio
+- Figures for papers and print, with control over every detail: Matplotlib
+- Interactive charts with hover and zoom, in notebooks or web pages: Plotly
+- A dashboard or data app built from a Python script: Streamlit
+- Statistical plots from a pandas DataFrame in a few lines: seaborn
+- Charts declared as data columns mapped to x, y, and color: Vega-Altair
+- Browser plots with low-level control, or live data on its own server: Bokeh
+- Graphs of nodes and edges, rendered by Graphviz: graphviz
+- Maps of large areas, in the projection you choose: Cartopy
+- A clickable knowledge graph of your codebase, for your coding agent: Graphify
+- A larger analytical app with explicit callbacks, built around Plotly charts: Dash
+- A web demo for an ML model or any Python function: Gradio
 
-Matplotlib has two interfaces. For complicated plots and code you reuse, its docs [suggest the explicit, object-oriented one](https://matplotlib.org/stable/users/explain/quick_start.html#the-explicit-and-the-implicit-interfaces): create the figure with `fig, ax = plt.subplots()`, then call methods on `ax`. The implicit pyplot style is fine for quick interactive work. When you make the same plot for many datasets, write a function that takes the `ax` to draw on.
+### Matplotlib
 
-plotly draws interactive charts in the browser with plotly.js. Start with [Plotly Express](https://plotly.com/python/plotly-express/), which its docs call the recommended starting point for most common figures: pass a DataFrame and column names, and one call builds the figure. Drop to `go.Figure` for figures Plotly Express can't make or makes awkward, like [subplots of different types or dual-axis plots](https://plotly.com/python/graph-objects/#When-to-use-Graph-Objects-vs-Plotly-Express). To share a chart, [`write_html`](https://plotly.com/python/interactive-html-export/) saves it as an HTML file that stays interactive in any browser.
+Pick Matplotlib for figures that go into papers and print, or whenever you need control over every detail of a plot. It's [a comprehensive library for creating static, animated, and interactive visualizations](https://matplotlib.org/), and seaborn and Cartopy both draw on top of it. Its docs suggest [the explicit, object-oriented style](https://matplotlib.org/stable/users/explain/quick_start.html#the-explicit-and-the-implicit-interfaces) for complicated plots and for code you reuse. Create the figure with `fig, ax = plt.subplots()`, then call methods like `ax.plot()` on the Axes. The `pyplot` style is fine for quick interactive work.
 
-seaborn builds statistical graphics on Matplotlib and works on whole datasets. Its docs [recommend the figure-level functions](https://seaborn.pydata.org/tutorial/function_overview.html#relative-merits-of-figure-level-functions), like `relplot()`, for most plots. For one figure that combines different kinds of plots, set it up in Matplotlib and fill it in with axes-level functions. Keep your data in [long form](https://seaborn.pydata.org/tutorial/data_structure.html), one column per variable and one row per observation, as most of seaborn's examples do.
+### Plotly
 
-Vega-Altair is declarative: you [link data columns to encoding channels](https://altair-viz.github.io/getting_started/overview.html) like the x-axis, y-axis, and color, and it handles the rest on top of Vega-Lite. Its docs say the API is [more limited than Matplotlib's or Bokeh's](https://altair-viz.github.io/getting_started/project_philosophy.html), a trade they make to keep exploring data simple. A chart carries its data inside the spec, so for a large dataset, [enable the VegaFusion data transformer](https://altair-viz.github.io/user_guide/large_datasets.html#vegafusion-data-transformer) or pass the data by URL.
+Pick Plotly for interactive charts with hover tooltips and zoom. It draws [web-based charts that show up in Jupyter notebooks, save as standalone HTML files, or run inside a Dash app](https://plotly.com/python/getting-started/). Start with Plotly Express, which its docs call [the recommended starting point for most common figures](https://plotly.com/python/plotly-express/): one function call per chart, like `px.scatter()`. For figures that are cumbersome in Plotly Express, like [subplots of different types or dual-axis plots](https://plotly.com/python/graph-objects/), build from an empty `graph_objects.Figure` and add traces to it.
 
-Bokeh builds interactive plots for the browser without any JavaScript from you. Start with [`bokeh.plotting`, its primary interface](https://docs.bokeh.org/en/latest/docs/user_guide/intro.html#the-bokeh-plotting-interface), and `output_file()` for a standalone HTML file or `output_notebook()` for Jupyter. What sets it apart is the [Bokeh server](https://docs.bokeh.org/en/latest/docs/user_guide/server/server_introduction.html), which keeps data in sync between Python and the browser. Widgets can then run Python callbacks, and plots can stream data. Write the app as a script and [serve it with `bokeh serve`](https://docs.bokeh.org/en/latest/docs/user_guide/server/app.html#building-applications).
+### seaborn
 
-Cartopy draws maps on Matplotlib and [suits data over large areas](https://cartopy.readthedocs.io/stable/), where Cartesian math breaks down at the poles and the dateline. Set the map's projection on the axes, and [always pass `transform`](https://cartopy.readthedocs.io/stable/tutorials/understanding_transform.html) to say which coordinate system your data is in.
+Pick seaborn for statistical plots from a pandas DataFrame in a few lines of code. It [builds on Matplotlib and integrates closely with pandas](https://seaborn.pydata.org/tutorial/introduction.html), and its dataset-oriented API lets you focus on what each part of the plot means rather than how to draw it. Full customization still takes some Matplotlib knowledge. Its docs [recommend the figure-level functions](https://seaborn.pydata.org/tutorial/function_overview.html), like `relplot()` and `displot()`, for most plots.
 
-PyGraphviz is a Python interface to Graphviz. Build a graph with `AGraph` or read a DOT file into one, then [lay it out and draw it](https://pygraphviz.github.io/documentation/stable/tutorial.html#layout-and-drawing) with one of Graphviz's layout programs.
+### Vega-Altair
 
-graphify maps a project's code, docs, PDFs, and images into a [knowledge graph your coding agent can query](https://github.com/Graphify-Labs/graphify). It draws the graph as a `graph.html` you can click through in a browser. It parses code locally, so code never leaves your machine; docs and media go through your agent's model. Install the `graphifyy` package, run `graphify install`, then type `/graphify .` in your agent.
+Pick Vega-Altair for the grammar-of-graphics approach. You [declare links between data columns and visual encoding channels](https://altair-viz.github.io/getting_started/overview.html), like the x-axis, y-axis, and color, and Vega-Altair handles the rest of the plot: `alt.Chart(df).mark_point().encode(x=..., y=..., color=...)`. Its docs call the declarative API [deliberately limited compared to the full programmatic APIs](https://altair-viz.github.io/getting_started/project_philosophy.html) of Matplotlib and Bokeh, so reach for one of those when you need that control.
 
-Streamlit turns a Python script into a data app, and [reruns the whole script from top to bottom](https://docs.streamlit.io/get-started/fundamentals/main-concepts) every time something on screen changes. Start it with `streamlit run`. To skip repeated work on those reruns, [cache](https://docs.streamlit.io/get-started/fundamentals/advanced-concepts) data with `st.cache_data`, and shared resources like ML models or database connections with `st.cache_resource`. Keep per-user values in Session State.
+### Bokeh
 
-Gradio wraps a Python function, often a machine learning model, in a web UI. [Use `gr.Interface`](https://gradio.app/guides/quickstart) for a demo with inputs and outputs, `gr.ChatInterface` for a chatbot, and `gr.Blocks` for custom layouts and data flows. `launch(share=True)` gives you a public link, and [Hugging Face Spaces](https://gradio.app/guides/sharing-your-app#hosting-on-hf-spaces) hosts the app for good. Anyone with the link can call your function, so [put a login in front of it](https://gradio.app/guides/sharing-your-app#password-protected-app) or keep sensitive data out. Its security docs also recommend that you [set `max_file_size` and keep `allowed_paths` as small as possible](https://gradio.app/guides/file-access#best-practices).
+Pick Bokeh for interactive plots in the browser when you want low-level control over how they behave, or live data pushed from Python. [Start with `bokeh.plotting`](https://bokeh.org/) for a first chart, and move to layouts, widgets, and Bokeh models as you build a custom app. A plot saves as a standalone HTML file or embeds in a page, with no Python server. Add the Bokeh server only when the browser needs to [stay in sync with your Python code](https://docs.bokeh.org/en/latest/docs/user_guide/server/server_introduction.html).
 
-seaborn and Cartopy draw on Matplotlib Axes, so to [customize what they draw](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html), use Matplotlib's explicit Axes interface. Streamlit shows [Matplotlib, plotly, and Vega-Altair figures](https://docs.streamlit.io/develop/api-reference/charts), and Gradio's [`gr.Plot`](https://gradio.app/docs/gradio/plot) takes those plus Bokeh, so your plotting code carries over into an app.
+### graphviz
+
+Pick graphviz to draw graphs of nodes and edges from Python. It's [a simple pure-Python interface](https://graphviz.readthedocs.io/en/stable/manual.html) to the Graphviz software: it writes the graph in the DOT language, and [Graphviz, installed on its own, renders it](https://graphviz.readthedocs.io/en/stable/). Create a `Graph` or `Digraph`, add nodes and edges with `node()` and `edge()`, then call `render()` to save the DOT source and the rendered file.
+
+### Cartopy
+
+Pick Cartopy for maps, especially of large areas, where [Cartesian assumptions break down](https://cartopy.readthedocs.io/stable/). It builds on Matplotlib to make publication quality maps. The core idea is that [your axes' projection is independent of your data's coordinate system](https://cartopy.readthedocs.io/stable/tutorials/understanding_transform.html). Pass `projection=` when you create the axes, and `transform=` to each plotting call to say what coordinates your data uses.
+
+### Graphify
+
+Graphify is a skill for your coding agent. It [maps your project, from code and docs to PDFs, images, and videos, into a knowledge graph](https://github.com/Graphify-Labs/graphify) you can query instead of grepping through files. Its output includes `graph.html`, which opens in any browser so you can click nodes, filter, and search.
+
+### Streamlit
+
+Pick Streamlit for the fastest path from a Python script to a dashboard or data app. Apps are [plain Python, with no frontend or API layer](https://docs.streamlit.io/), and `streamlit run app.py` starts one. Streamlit [reruns your whole script from top to bottom](https://docs.streamlit.io/get-started/fundamentals/main-concepts) whenever a user changes a widget. So you write the app as a script that reads each widget's current value into a variable.
+
+### Dash
+
+Pick Dash when a dashboard grows into a larger analytical app built around Plotly charts, and you want explicit control over what each input updates. Dash [ties dropdowns, sliders, and graphs to your Python code](https://github.com/plotly/dash). Lay out the page from components, then [write callbacks](https://dash.plotly.com/basic-callbacks): functions Dash calls whenever an input component's property changes, to update a property of an output component.
+
+### Gradio
+
+Pick Gradio to put a web demo in front of an ML model or any Python function, where inputs go in and outputs come out. [`gr.Interface` builds the demo](https://gradio.app/guides/quickstart) around your function, from the components you pick for its arguments and return values. Switch to `gr.Blocks` for custom layouts and data flows, or `gr.ChatInterface` for a chatbot.
+
+### Charts inside apps
+
+Streamlit and Gradio don't tie you to one plotting library. Streamlit [shows charts from Vega-Altair, Plotly, and Matplotlib](https://docs.streamlit.io/develop/api-reference/charts), plus Graphviz diagrams. Gradio's [`Plot` component](https://gradio.app/docs/gradio/plot) takes a Matplotlib, Plotly, Vega-Altair, or Bokeh figure.

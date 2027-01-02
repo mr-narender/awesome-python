@@ -1,33 +1,59 @@
-Outside Django, declare each FastAPI endpoint with type hints. Django projects add a Python API framework on top instead: Django REST framework or Django Ninja.
+For a new standalone service, use FastAPI as your Python API framework. In a Django project, use Django REST framework, or Django Ninja for type-hinted endpoints.
 
 How to choose:
 
-- Django, with CRUD endpoints over your models: Django REST framework
-- Django, with endpoints declared by type hints: Django Ninja
-- A new service outside Django: FastAPI
-- GraphQL over Django models: Strawberry GraphQL Django
-- Django, with msgspec, attrs, or dataclass schemas: django-modern-rest
-- A Flask app: APIFlask
-- An OpenAPI spec written before the code: Connexion
-- GraphQL on FastAPI, Flask, or another framework: Strawberry
-- RPC between services in any language: gRPC
+- A new standalone API: FastAPI
+- A REST API in a Django project: Django REST framework
+- Type hints and Pydantic in Django: Django Ninja
+- GraphQL over Django models: Strawberry Django
+- Django schemas in msgspec or Pydantic: django-modern-rest
+- Flask with Swagger docs from decorators: Flask-RESTX
+- Flask with marshmallow schemas: flask-smorest
+- Flask with Pydantic models: APIFlask
+- A GraphQL API: Strawberry
+- Writing the OpenAPI spec first: Connexion
+- Calls between your own backend services: gRPC
 
-Django REST framework adds serializers and a [browsable API](https://www.django-rest-framework.org/) to Django. For CRUD over your models, [group the views in a `ModelViewSet` and register it with a router](https://www.django-rest-framework.org/tutorial/quickstart/). For an OpenAPI schema, its docs [recommend drf-spectacular](https://www.django-rest-framework.org/topics/documenting-your-api/#drf-spectacular). By default, the API [allows unrestricted access](https://www.django-rest-framework.org/api-guide/permissions/#setting-the-permission-policy), so set a policy in `DEFAULT_PERMISSION_CLASSES`.
+### FastAPI
 
-Django Ninja is [heavily inspired by FastAPI](https://django-ninja.dev/motivation/) and works with Django's ORM, URLs, views, and auth. You write each endpoint as a function with type hints, and it [generates the OpenAPI docs](https://django-ninja.dev/) from them. Run async views on [an ASGI server](https://django-ninja.dev/guides/async-support/). If you use Django's cookie-based auth, [keep Django's CSRF protection on](https://django-ninja.dev/reference/csrf/#use-djangos-built-in-csrf-protection).
+Pick FastAPI for a new API that doesn't live inside a Django project. You declare parameters and request bodies once, as type-hinted function arguments, and FastAPI validates requests and generates interactive OpenAPI docs from those same declarations. Pass on it if you want Django's ORM, admin, and auth, and pick a Django toolkit instead. Once the app outgrows one file, split it into [`APIRouter` modules](https://fastapi.tiangolo.com/tutorial/bigger-applications/). For a full-stack site that renders HTML pages, look at the [web frameworks](/categories/web-frameworks/) instead.
 
-FastAPI builds [request validation and OpenAPI docs from standard type hints](https://fastapi.tiangolo.com/), on top of Pydantic and Starlette. Install `fastapi[standard]`, which brings Uvicorn and the `fastapi` command: run `fastapi dev` while you work and [`fastapi run` in production](https://fastapi.tiangolo.com/fastapi-cli/).
+### Django REST framework
 
-Strawberry GraphQL Django [builds types from your Django models](https://strawberry.rocks/docs/django), while Strawberry alone [only provides a GraphQL view](https://strawberry.rocks/docs/integrations/django) for Django. Add its [query optimizer](https://strawberry.rocks/docs/django/guide/optimizer), which calls `select_related()` and `prefetch_related()` for you to avoid N+1 queries.
+Pick Django REST framework for an API inside a Django project, especially one that's mostly CRUD over your models. It also has a much larger ecosystem of third-party packages than Django Ninja. Start the way its quickstart does: group a model's endpoints into a ViewSet and [register it with a router](https://www.django-rest-framework.org/tutorial/quickstart/), which writes the URL conf for you.
 
-django-modern-rest [drops into an existing Django app](https://django-modern-rest.readthedocs.io/en/latest/) and validates both requests and responses against your schemas: msgspec, Pydantic, attrs, dataclasses, and more. Its docs [recommend always installing msgspec](https://django-modern-rest.readthedocs.io/en/latest/pages/getting-started.html#installation) to parse JSON, even when your schemas are Pydantic models.
+### Django Ninja
 
-APIFlask is a [thin wrapper on Flask](https://apiflask.com/migrations/flask/): swap `Flask` for `APIFlask` and `Blueprint` for `APIBlueprint`, and your [Flask extensions keep working](https://apiflask.com/comparison/#apiflask-vs-fastapi). Declare each endpoint's input and output with `@app.input()` and `@app.output()`, as [marshmallow schemas or Pydantic models](https://apiflask.com/), and APIFlask generates the OpenAPI docs from them.
+Pick Django Ninja for new Django code written FastAPI's way: type-hinted function arguments, Pydantic validation, and generated OpenAPI docs. You don't have to leave Django REST framework to try it. A `NinjaAPI` instance is just another entry in `urls.py`, so it runs next to your existing API URLs and you can [adopt it one endpoint at a time](https://django-ninja.dev/motivation/).
 
-Connexion is spec-first: you write the OpenAPI spec, and Connexion [routes and validates requests against it](https://connexion.readthedocs.io/en/latest/#why-connexion), so server and client can be built in parallel. FastAPI goes the other way, and its maintainer says it's [not meant for writing the schema first](https://github.com/fastapi/fastapi/discussions/6169). Start a new project on [`AsyncApp`](https://connexion.readthedocs.io/en/latest/quickstart.html#creating-your-application), or on `FlaskApp` to keep the Flask ecosystem.
+### django-modern-rest
 
-Strawberry builds a GraphQL schema from [dataclasses and type hints](https://strawberry.rocks/docs), and FastAPI's docs [recommend it for GraphQL](https://fastapi.tiangolo.com/how-to/graphql/#graphql-with-strawberry). Before you deploy, [turn off GraphiQL and introspection](https://strawberry.rocks/docs/operations/deployment), and add the [security extensions](https://strawberry.rocks/docs/operations/deployment#security-extensions) that limit query depth, aliases, and tokens.
+Pick django-modern-rest for typed, validated schemas on both requests and responses, in the schema library you choose. It bundles serializers for Pydantic and msgspec, and you can write your own for other libraries. It runs in both of Django's modes, sync and async, the same way plain Django does. Each endpoint group is a [`Controller`](https://django-modern-rest.readthedocs.io/en/latest/pages/core-concepts.html), a subclass of Django's `View`, so it goes into your URL routing like any other view.
 
-gRPC has you [define a service once in a `.proto` file](https://grpc.io/docs/languages/python/basics/) and generate its clients and servers in any language gRPC supports. Install `grpcio` and `grpcio-tools`, and [compile the `.proto` file into Python code with `grpc_tools.protoc`](https://grpc.io/docs/languages/python/quickstart/). [Use TLS](https://grpc.io/docs/guides/auth/) to authenticate the server and encrypt the traffic.
+### Strawberry Django
 
-Keep separate models for what an endpoint takes in and what it sends back. FastAPI [filters the response through the output model](https://fastapi.tiangolo.com/tutorial/response-model/#add-an-output-model), so fields the output model leaves out, like a password, never reach the client. APIFlask [recommends separate input and output schemas](https://apiflask.com/schema/#marshmallow) too.
+Pick Strawberry Django for a GraphQL API over Django models, the integration [Strawberry's docs recommend](https://strawberry.rocks/docs/integrations/django) for the Django ORM. Decorate a class with `@strawberry_django.type` and it infers each field's type from the model.
+
+### Flask-RESTX
+
+Pick Flask-RESTX to describe a Flask API with decorators and its own field models, and get Swagger docs from them. Each endpoint is a [`Resource` class](https://flask-restx.readthedocs.io/en/latest/quickstart.html) routed by its `@api.route` decorator.
+
+### flask-smorest
+
+Pick flask-smorest for a Flask API built on marshmallow: it reads requests and writes responses through marshmallow schemas, and builds the OpenAPI spec from them. Its docs ask you to split the app into Blueprints and write each endpoint as a Flask [`MethodView` class](https://flask-smorest.readthedocs.io/en/latest/quickstart.html).
+
+### APIFlask
+
+Pick APIFlask for a Flask API with Pydantic models, since it [supports both Pydantic models and marshmallow schemas](https://apiflask.com/). It's a framework rather than an extension, so you replace the `Flask` class with `APIFlask` and keep using your Flask extensions.
+
+### Strawberry
+
+Pick Strawberry for a GraphQL API, which pays off when clients need to pick exactly the fields they fetch. For plain resources that HTTP caching can serve, REST stays simpler. FastAPI's docs [recommend Strawberry](https://fastapi.tiangolo.com/how-to/graphql/) because it is built on type annotations, like FastAPI itself. Strawberry is [code-first](https://strawberry.rocks/docs/general/schema-basics): you write the schema as `@strawberry.type` classes, on top of dataclasses and type hints.
+
+### Connexion
+
+Pick Connexion when you [write the OpenAPI spec first](https://connexion.readthedocs.io/en/latest/) and want the server held to it. Client and server teams can then build in parallel against the agreed spec. Code-first frameworks like FastAPI go the other way and generate the spec from your code. For a new project, Connexion's docs recommend the [`AsyncApp`](https://connexion.readthedocs.io/en/latest/quickstart.html).
+
+### gRPC
+
+Pick gRPC for calls between your own backend services, especially ones written in different languages or that stream data. You [define the service once in a `.proto` file](https://grpc.io/docs/languages/python/basics/) and generate typed clients and servers from it, in Python with grpcio-tools.

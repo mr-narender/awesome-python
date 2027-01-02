@@ -1,16 +1,28 @@
-Every response your app sends should carry security headers, and a Python web security library like secure defines them once for Django, Flask, or FastAPI.
+Clean user-submitted HTML with nh3, and define HTTP security headers once with secure. For CORS, add Flask-CORS to Flask or django-cors-headers to Django.
 
 How to choose:
 
-- FastAPI or Starlette: secure's ASGI middleware
-- Django, Flask, and other frameworks: secure in a response hook or middleware
-- Most apps: the default BALANCED preset
-- Tighter CSP and stronger isolation: the STRICT preset
+- HTML your users write, like rich-text comments or rendered Markdown, or code moving off Bleach: nh3
+- One set of security headers across ASGI or WSGI apps: secure
+- CORS headers for a Flask app: flask-cors
+- CORS headers for a Django app: django-cors-headers
 
-secure lets you [keep one `Secure` policy object instead of scattered header strings](https://typeerror.com/secure/), and applies it through ASGI middleware, WSGI middleware, or your framework's response hooks. Start with `Secure.with_default_headers()`, which matches `Preset.BALANCED`, [the recommended default for most applications](https://github.com/TypeError/secure/blob/main/docs/usage.md#start-with-a-preset). [Review the headers it generates, and move stricter only when needed](https://typeerror.com/secure/#presets): `Preset.STRICT` tightens the CSP and isolation.
+### nh3
 
-The framework guide says to [prefer middleware when your framework makes it easy](https://github.com/TypeError/secure/blob/main/docs/frameworks.md#how-to-choose-an-integration-style) and you want app-wide coverage. On FastAPI, [add `SecureASGIMiddleware` with `app.add_middleware()`](https://github.com/TypeError/secure/blob/main/docs/frameworks.md#fastapi). On Flask, [call `set_headers(response)` in an `after_request` hook](https://github.com/TypeError/secure/blob/main/docs/frameworks.md#flask). On Django, write [a small Django middleware class](https://github.com/TypeError/secure/blob/main/docs/frameworks.md#django) that calls `set_headers()` and register it in `MIDDLEWARE`. For a framework the guide doesn't cover, [configure one `Secure` instance and apply it to the response as late as possible](https://github.com/TypeError/secure/blob/main/docs/frameworks.md#custom-frameworks) before it's sent.
+Pick nh3 to clean HTML your users write, like posts from a rich-text editor or Markdown rendered to HTML, since [Python-Markdown doesn't sanitize its output](https://python-markdown.github.io/sanitization/#sanitizing-html-output). It wraps ammonia, a Rust sanitizer. Bleach's original author calls the pair [fantastic, fast alternatives](https://github.com/mozilla/bleach/issues/698#issuecomment-1658600990) to Bleach. Start with [`nh3.clean()`](https://nh3.readthedocs.io/en/latest/#usage), which strips the tags and attributes it doesn't allow from an HTML fragment. Narrow its allowlist to the tags and attributes your editor actually produces.
 
-The defaults are [a starting point, not a substitute for a review against your own app](https://typeerror.com/secure/). Adjust the Content Security Policy in particular for the scripts, styles, assets, and third-party services your app actually uses. Build it with the `ContentSecurityPolicy` builder instead of a header string, and [test a stricter policy against the real app before rollout](https://github.com/TypeError/secure/blob/main/docs/usage.md#build-an-explicit-configuration).
+### secure
 
-Security headers help the browser enforce transport, embedding, and content-loading rules, but they [don't replace output encoding, CSRF protection, authentication, or input validation](https://github.com/TypeError/secure/blob/main/docs/security_considerations.md). For web security materials beyond Python libraries, see [awesome-web-security](https://github.com/qazbnm456/awesome-web-security).
+Pick secure to [define HTTP security headers once](https://typeerror.com/secure/) and apply the same policy across Python web apps, through its ASGI or WSGI middleware or a framework's response hook. On Django, the framework's [built-in middleware](https://docs.djangoproject.com/en/stable/ref/middleware/) can already set headers like HSTS, X-Frame-Options, and Content Security Policy, so check what it covers first. Start from [`Secure.with_default_headers()`](https://github.com/TypeError/secure/blob/main/docs/usage.md), the preset its docs recommend. Then [adjust its Content Security Policy](https://github.com/TypeError/secure#why-use-secure) to the scripts, styles, and third-party services your app actually uses. Headers [don't replace output encoding](https://github.com/TypeError/secure/blob/main/docs/security_considerations.md), so sanitize user HTML with nh3 too.
+
+### Flask-CORS
+
+Pick Flask-CORS when JavaScript on another domain calls your Flask app. Initialize the extension with [`CORS(app)`](https://flask-cors.corydolphin.com/), which by default turns CORS on for every route, origin, and method.
+
+### django-cors-headers
+
+Pick django-cors-headers for CORS in a Django app: Django [doesn't include CORS support](https://docs.djangoproject.com/en/stable/topics/security/#cross-origin-resource-sharing-cors) and lists this package on its [ecosystem page](https://www.djangoproject.com/community/ecosystem/). Put its [`CorsMiddleware`](https://github.com/adamchainz/django-cors-headers#setup) as high as possible in your middleware list, before anything that can return a response, or those responses go out without CORS headers.
+
+### Locking down CORS
+
+Apps on FastAPI or Starlette need neither pick, since both ship [CORS middleware](https://fastapi.tiangolo.com/tutorial/cors/). Whichever you use, list the origins allowed to call you instead of allowing all of them. django-cors-headers warns that allowing every origin [can be dangerous](https://github.com/adamchainz/django-cors-headers#cors_allow_all_origins-bool), and Flask-CORS allows every origin until you pass your own list. Both picks leave cookies off by default, so keep them off unless your frontend needs them. When you turn them on, [add CSRF protection](https://flask-cors.corydolphin.com/#using-cors-with-cookies), as Flask-CORS's docs advise. [Django's CSRF checks don't read your CORS settings](https://github.com/adamchainz/django-cors-headers#csrf-integration), so add those sites to Django's CSRF trusted origins too.

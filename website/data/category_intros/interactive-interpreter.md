@@ -1,19 +1,29 @@
-At a terminal, IPython replaces the built-in Python interactive interpreter; in a notebook, it runs in Jupyter Notebook, unless you pick marimo for .py files.
+In a terminal, IPython is the Python interactive interpreter with magic commands. Notebooks go in Jupyter Notebook, or marimo for cells that rerun themselves.
 
 How to choose:
 
-- A better shell in the terminal: IPython
-- Notebooks in the browser, in Python or other languages: Jupyter Notebook
-- Reactive notebooks saved as `.py` files, runnable as scripts or apps: marimo
-- A terminal REPL that flags syntax errors before running: ptpython
-- A shell inside your own program: IPython or ptpython
+- A terminal prompt with magic commands and shell access: IPython
+- A browser notebook, in Python or another language: Jupyter Notebook
+- A notebook that reruns dependent cells and saves as a .py file: marimo
+- A notebook you also serve as a web app: marimo
+- A REPL you set up through a menu instead of magic commands: ptpython
 
-IPython aims to be [an interactive shell superior to Python's default](https://ipython.readthedocs.io/en/latest/overview.html#enhanced-interactive-python-shell), with tab completion, object introspection, system shell access, and command history across sessions. Install it with [`pip install ipython`](https://ipython.readthedocs.io/en/latest/install/install.html) and start it with `ipython`. Type [`object?`](https://ipython.readthedocs.io/en/latest/interactive/tutorial.html#the-four-most-helpful-commands) for details about an object, and `object??` for more. [`%run`](https://ipython.readthedocs.io/en/latest/interactive/tutorial.html#running-and-editing) runs a script and loads its variables into your session, rereading the file each time. After an exception, [`%debug`](https://ipython.readthedocs.io/en/latest/interactive/tutorial.html#debugging) drops you into pdb to look around.
+### IPython
 
-Jupyter Notebook is [a simplified notebook authoring application](https://jupyter-notebook.readthedocs.io/en/latest/). A notebook is a shareable document that mixes code, text, charts, and interactive controls. Install it with [`pip install notebook`](https://jupyter.org/install) and run `jupyter notebook`, which [opens it in your web browser](https://jupyter-notebook.readthedocs.io/en/latest/notebook.html#starting-the-notebook-server). Work on a problem [in pieces](https://jupyter-notebook.readthedocs.io/en/latest/notebook.html#basic-workflow), organizing related ideas into cells and moving on once earlier ones work. Code runs in a kernel, and [kernels for other languages](https://jupyter-notebook.readthedocs.io/en/latest/notebook.html#installing-kernels) let you write notebooks in more than Python. Notebooks save as [JSON files with the `.ipynb` extension](https://jupyter-notebook.readthedocs.io/en/latest/notebook.html#notebook-documents).
+Pick IPython for a terminal prompt built for exploring code. Besides Python, it takes its own commands. `object?` [prints details about any object](https://ipython.readthedocs.io/en/stable/interactive/tutorial.html#the-four-most-helpful-commands), [magic commands](https://ipython.readthedocs.io/en/stable/interactive/tutorial.html#magic-functions) like `%run` start with `%`, and `!` [runs a line in your system shell](https://ipython.readthedocs.io/en/stable/interactive/tutorial.html#system-shell-commands). IPython is also [the Jupyter kernel](https://ipython.readthedocs.io/en/stable/) that runs Python in notebooks, with the same main features as the shell. Run `ipython` and type `?` for an overview.
 
-marimo is a [reactive Python notebook](https://docs.marimo.io/): run a cell, and marimo runs the cells that depend on it, keeping code and outputs consistent. Delete a cell and marimo [removes its variables from memory](https://docs.marimo.io/faq/#how-is-marimo-different-from-jupyter), so no hidden state is left behind. Each notebook is a pure Python file you can version with Git or run as a script with `python your_notebook.py`. Serve it as an app with `marimo run`, which hides the code. Install it with `pip install marimo`, then [create or edit a notebook](https://docs.marimo.io/getting_started/quickstart/) with `marimo edit your_notebook.py`. To bring a Jupyter notebook over, run `marimo convert your_notebook.ipynb -o your_notebook.py`. To know what order to run cells in, marimo [lets you define each variable in only one cell](https://docs.marimo.io/guides/coming_from/jupyter/#redefining-variables).
+### Jupyter Notebook
 
-ptpython is [an advanced Python REPL](https://github.com/prompt-toolkit/ptpython) with syntax highlighting, multiline editing, autocompletion, and both Vi and Emacs key bindings. Before it runs your input, it [checks that it's valid Python](https://github.com/prompt-toolkit/ptpython#syntax-validation) and moves the cursor to the error. Install it with `pip install ptpython` and start it with `ptpython`. With IPython installed, [`ptipython`](https://github.com/prompt-toolkit/ptpython#ipython-support) adds IPython's magic functions and shell integration.
+Pick Jupyter Notebook for a browser notebook that holds code, text, and charts in one document. Stay on it when you need [kernels for other languages](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html#installing-kernels). It offers [a lightweight, simplified experience compared to JupyterLab](https://jupyter-notebook.readthedocs.io/en/stable/), and since it's based on JupyterLab, it [supports many JupyterLab extensions](https://jupyter-notebook.readthedocs.io/en/stable/notebook_7_features.html#support-for-many-jupyterlab-extensions). Run `jupyter notebook` from [the top-level directory that holds your notebooks](https://docs.jupyter.org/en/latest/running.html). Each notebook is saved as an `.ipynb` file, JSON that keeps [the inputs and outputs](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html#notebook-documents) of your session.
 
-Both terminal shells can open inside your own program, with access to its variables: call [`IPython.embed()`](https://ipython.readthedocs.io/en/latest/interactive/reference.html#embedding-ipython) where you want to look around, or ptpython's [`embed(globals(), locals())`](https://github.com/prompt-toolkit/ptpython#embedding-the-repl). IPython is also [the default Python kernel](https://docs.jupyter.org/en/latest/what_is_jupyter.html#ipython) in Jupyter Notebook.
+### marimo
+
+Pick marimo when a notebook's outputs should stay consistent with its code. Run a cell, and marimo [automatically runs every cell that references the variables it defines](https://docs.marimo.io/guides/reactivity/#how-marimo-runs-cells). It stores each notebook [as Python, not JSON](https://docs.marimo.io/guides/coming_from/jupyter/#marimos-file-format), so you can version it with git and run it as a script, but outputs like plots aren't saved in the file. Open a notebook with `marimo edit`, and [serve it as an app](https://docs.marimo.io/getting_started/quickstart/#deploy-as-apps) with `marimo run`, which hides the code. Stay on Jupyter Notebook if you rely on IPython magic commands or `!` lines, since [marimo notebooks are just Python](https://docs.marimo.io/guides/coming_from/jupyter/#magic-commands). The same goes if you want to run cells in your own order: marimo [allows each variable in only one cell](https://docs.marimo.io/guides/coming_from/jupyter/#redefining-variables), so it can work out the order itself.
+
+### ptpython
+
+Pick ptpython if you'd rather set up your prompt through a configuration menu than type IPython's magic commands. It's [an advanced Python REPL](https://github.com/prompt-toolkit/ptpython). Start it by typing `ptpython`. For IPython's magic functions with ptpython's interface, run [`ptipython`](https://github.com/prompt-toolkit/ptpython#ipython-support).
+
+### More Jupyter resources
+
+For more Jupyter projects, see [awesome-jupyter](https://github.com/markusschanta/awesome-jupyter).

@@ -1,43 +1,89 @@
-Run Ruff for Python code analysis: it lints and formats. Add a type checker, since Ruff doesn't check types, and pre-commit to run Ruff on every commit.
+Start Python code analysis with Ruff: it lints and formats. Ruff doesn't check types, so add a type checker, and have pre-commit run both on every commit.
 
 How to choose:
 
-- Rules on which modules may import which: Import Linter
-- Dead code: Vulture, or repowise to index the repo for your agent
-- Deeply nested functions that are hard to read: complexipy
-- Several analysis tools behind one command: Prospector
-- Checks before every commit: pre-commit
-- Linting, formatting, and import sorting: Ruff
-- Formatting without Ruff: Black, with isort on its black profile
-- Deeper inference and checks of your own: Pylint
-- Flake8 plugins Ruff doesn't have: Flake8
-- Security issues: Bandit
-- Refactoring: Rope
-- Type checking: mypy, or Pyright, ty, or Pyrefly to also check unannotated code
-- Type hints from the types your code sees at runtime: MonkeyType
+- Linting and formatting: Ruff
+- Type checks that rely on mypy plugins: mypy
+- A type checker from the makers of Ruff: ty
+- Type checking in your editor: Pyright through Pylance in VS Code, Pyrefly or ty elsewhere
+- A new checker that reads your existing mypy config: Pyrefly
+- Running your checks on every commit: pre-commit, or prek for a monorepo
+- Rules for which modules may import which: Import Linter
+- Dead code or tangled functions: Vulture, or complexipy for complexity
+- Unused or missing dependencies: deptry
+- Inference-based checks on code that isn't fully typed: Pylint
+- A lint plugin of your own: Flake8
+- Security scans with a baseline of known issues: Bandit
+- Refactoring: Rope, LibCST for your own codemods, or ast-grep to rewrite code by pattern
 
-Ruff lints and formats in one tool, and its FAQ lists what it [can replace](https://docs.astral.sh/ruff/faq/#which-tools-does-ruff-replace): Flake8 and dozens of its plugins, Black, and isort. To sort imports and format, [run the linter, then the formatter](https://docs.astral.sh/ruff/formatter/#sorting-imports): `ruff check --select I --fix`, then `ruff format`. When you turn on a new rule in an existing codebase, [`--add-noqa`](https://docs.astral.sh/ruff/tutorial/#adding-rules) marks the current violations, so the rule only applies to new code.
+### Ruff
 
-Pick one formatter and stay with it. Ruff's formatter is designed as a drop-in replacement for Black, but it's [not meant to be used interchangeably with Black](https://docs.astral.sh/ruff/formatter/) over time. If you pick Black, set isort's black profile [in a config file at the root of your repo](https://isort.readthedocs.io/en/latest/configuration/black_compatibility.html), so it applies however isort runs. To adopt Black, [reformat everything in one commit](https://black.readthedocs.io/en/stable/guides/introducing_black_to_your_project.html) and list that commit in `.git-blame-ignore-revs`, so `git blame` skips it.
+Pick Ruff as your linter and formatter: its docs say it [can replace Flake8 and dozens of its plugins, Black, and isort](https://docs.astral.sh/ruff/). Start with [the default rule set](https://docs.astral.sh/ruff/rules/): it catches common errors like unused imports with zero configuration. Run `ruff check` to lint and `ruff format` to format. The formatter is a drop-in replacement for Black, but it [isn't meant to be used interchangeably with Black](https://docs.astral.sh/ruff/formatter/), so pick one per project. Ruff is [a linter, not a type checker](https://docs.astral.sh/ruff/faq/#how-does-ruff-compare-to-ty-mypy-pyright-or-pyre), and its docs recommend running one alongside it.
 
-Ruff can be a [drop-in replacement for Flake8](https://docs.astral.sh/ruff/faq/#how-does-ruffs-linter-compare-to-flake8) when your code is formatted with Black and uses few or no Flake8 plugins. Keep Flake8 when you depend on a plugin Ruff doesn't cover. In pre-commit, install the plugin [through `additional_dependencies`](https://flake8.pycqa.org/en/latest/user/using-hooks.html).
+### mypy
 
-Pylint [doesn't trust your type hints](https://pylint.readthedocs.io/en/stable/). It infers the actual values instead, which makes it slower but finds more issues in code that isn't fully typed. You can also write plugins for checks of your own. On a legacy project, start with `--errors-only`, then turn more messages on over time. Because of its speed, Pylint's docs suggest running it [in CI or a pre-push hook](https://pylint.readthedocs.io/en/stable/user_guide/installation/pre-commit-integration.html), not on every commit.
+Pick mypy when your code relies on a mypy plugin, since [Pyright](https://github.com/microsoft/pyright/blob/main/docs/mypy-comparison.md#plugins) and ty have no plugin system. Its [plugins](https://mypy.readthedocs.io/en/latest/extending_mypy.html) teach mypy about libraries that are hard to describe with standard type hints. By default, mypy [skips functions without annotations](https://mypy.readthedocs.io/en/latest/getting_started.html), while Pyright and ty check their bodies too. On an existing codebase, its docs say to [start small](https://mypy.readthedocs.io/en/latest/existing_code.html#start-small): get mypy passing on one part of the code before you add annotations.
 
-Bandit [finds common security issues](https://github.com/PyCQA/bandit) by walking each file's syntax tree. On an existing project, [save a baseline](https://bandit.readthedocs.io/en/latest/start.html) to ignore the findings you've judged to be non-issues. When you skip a line, write `# nosec B602` instead of a bare `# nosec`, so [a new issue on that line still shows up](https://bandit.readthedocs.io/en/latest/config.html).
+### ty
 
-Ruff is [a linter, not a type checker](https://docs.astral.sh/ruff/faq/#how-does-ruff-compare-to-mypy-or-pyright-or-pyre), so add one. mypy is [designed for gradual typing](https://mypy.readthedocs.io/en/stable/), and by default it skips functions without annotations. On an existing codebase, its docs suggest [starting with part of the code](https://mypy.readthedocs.io/en/stable/existing_code.html), running it in CI early, turning on `check_untyped_defs` as soon as you can, and aiming for `mypy --strict`.
+Pick ty when you already run Ruff and want a type checker from the same team, [designed for adoption](https://docs.astral.sh/ty/) on partially typed code. It [doesn't flag missing annotations](https://docs.astral.sh/ty/reference/typing-faq/#why-doesnt-ty-warn-about-missing-type-annotations) and infers types where it can. For that check, its docs point you to Ruff's opt-in `ANN` rules. Run `ty check`, and it checks every Python file in your project.
 
-Pyright, ty, and Pyrefly each come with a language server for your editor, and they check unannotated code too. Pyright [checks all code regardless of annotations](https://github.com/microsoft/pyright/blob/main/docs/mypy-comparison.md). Commit its config, [run it in CI](https://github.com/microsoft/pyright/blob/main/docs/getting-started.md), and turn on strict mode file by file with `# pyright: strict`.
+### Pyright
 
-ty is [designed for adoption](https://docs.astral.sh/ty/), with support for partially typed code. Add it as a [dev dependency](https://docs.astral.sh/ty/installation/), so everyone runs the same version. Pick Pyrefly when your code uses [Pydantic, Django, or attrs](https://pyrefly.org/en/docs/compare/) and you don't want the overhead of plugins. To switch to it, `pyrefly init` [migrates your existing type checker config](https://pyrefly.org/en/docs/installation/), and `pyrefly suppress` marks the current errors as ignored, so you start from a clean check.
+Pick Pyright for type checking in VS Code, where its docs [recommend the Pylance extension](https://github.com/microsoft/pyright/blob/main/docs/installation.md). Pylance runs Pyright's checker and adds features like semantic highlighting. Pyright is [a standards-based type checker](https://github.com/microsoft/pyright) built for large codebases. Start with [a minimal `pyrightconfig.json`](https://github.com/microsoft/pyright/blob/main/docs/getting-started.md) that lists the code to check, run Pyright with its default settings, then add annotations as you go.
 
-Import Linter checks [contracts on your imports](https://import-linter.readthedocs.io/en/stable/), such as layers: higher layers may import lower ones, not the other way around. Vulture finds unused code. For its false positives, it recommends [a whitelist over `noqa` comments](https://github.com/jendrikseipp/vulture). After you delete dead code, run it again, since it may find more. complexipy measures how hard code is for people to understand, and its docs say to [run it alongside Ruff](https://complexipy.com/comparison-with-ruff/): Ruff catches wide functions, complexipy catches deep ones. On a large existing codebase, [take a snapshot](https://complexipy.com/usage-guide/) first, so only new complexity fails.
+### Pyrefly
 
-Prospector wraps several analysis tools and aims to be [useful out of the box](https://github.com/prospector-dev/prospector). repowise indexes your repo for coding agents and developers, with dead code and git history in the same index. It's licensed under the [AGPL, or a commercial license](https://github.com/repowise-dev/repowise).
+Try Pyrefly on a project that runs mypy or Pyright today. When it finds that configuration and no Pyrefly config of its own, `pyrefly check` [reads it for the run](https://pyrefly.org/en/docs/compare/#try-it-alongside-your-current-checker) without writing anything to disk. To switch, run [`pyrefly init`](https://pyrefly.org/en/docs/installation/), which attempts to migrate that configuration. It also [works in editors](https://pyrefly.org/en/docs/IDE/) beyond VS Code, like Vim and Emacs.
 
-Rope is a refactoring library, and its wiki suggests [starting with its language server plugin](https://github.com/python-rope/rope/wiki/How-to-use-Rope-in-my-IDE-or-Text-editor%3F) before the native editor integrations. MonkeyType records the types your code sees at runtime and writes annotations from them, which its docs call [an informative first draft](https://monkeytype.readthedocs.io/en/latest/) for you to check and fix. mypy's docs suggest [collecting types from test runs](https://mypy.readthedocs.io/en/stable/existing_code.html) this way.
+### pre-commit
 
-pre-commit runs your hooks [before every commit](https://pre-commit.com/). Run `pre-commit install` after every clone, `pre-commit run --all-files` when you add a hook, and the same command in CI. With Ruff's hooks, [put the lint hook with `--fix` before the formatter](https://docs.astral.sh/ruff/integrations/#pre-commit), since its fixes can leave code that needs reformatting.
+Use pre-commit to run your linters, formatters, and type checkers before every commit. It's [a multi-language package manager for git hooks](https://pre-commit.com/#introduction), and Ruff, Black, isort, Flake8, and Bandit all document a hook for it. List your hooks in `.pre-commit-config.yaml`, run `pre-commit install`, and [run them against all files](https://pre-commit.com/#quick-start) whenever you add one.
 
-The checkers here do static code analysis: they check your code without running it. MonkeyType is the exception, since it records types while your code runs. Run Ruff [in your editor](https://docs.astral.sh/ruff/editors/) and on every commit, and Pylint and your type checker in CI.
+### prek
+
+Pick prek over pre-commit for a monorepo: you keep shared checks in the root, and [each project can have its own hook configuration](https://prek.j178.dev/monorepos/). It's also a faster, drop-in replacement for pre-commit. Your existing `.pre-commit-config.yaml` [works unchanged](https://prek.j178.dev/quickstart/), so run `prek install` to switch.
+
+### Import Linter
+
+Pick Import Linter to keep the parts of your architecture apart: it [imposes constraints on the imports](https://import-linter.readthedocs.io/en/latest/) between your modules. Write your contracts in a `.importlinter` file, and `lint-imports` fails whenever your code breaks one.
+
+### Vulture
+
+Pick Vulture to find unused code in a large codebase, from functions and classes to unreachable code. Point it at your files or packages, like [`vulture myscript.py mypackage/`](https://github.com/jendrikseipp/vulture#usage). Run it on your test suite too, and it also finds untested code.
+
+### deptry
+
+Pick deptry to find dependencies you declare but never import, and packages you import but never declare. It [compares the imports in your code](https://deptry.com/) with the dependencies your project lists. Run `deptry .` from your project root, in the project's own virtual environment.
+
+### complexipy
+
+Pick complexipy to flag functions whose control flow is hard to follow. It scores [cognitive complexity](https://complexipy.com/), where each level of nesting adds to a function's score. Run `complexipy .` on your project and set the score above which a function fails.
+
+### Pylint
+
+Run Pylint next to Ruff for the checks its inference finds. Pylint [infers the actual values](https://pylint.readthedocs.io/en/latest/) in your code instead of trusting your type hints, so it finds more in code that isn't fully typed. Ruff's docs agree that [Pylint does more type inference](https://docs.astral.sh/ruff/faq/#how-does-ruffs-linter-compare-to-pylint), like checking the number of arguments in a call.
+
+### Flake8
+
+Keep Flake8 only when you depend on a plugin of your own, since Ruff [doesn't support custom lint rules](https://docs.astral.sh/ruff/faq/#how-does-ruffs-linter-compare-to-flake8) and re-implements popular Flake8 plugins in Rust instead.
+
+### Bandit
+
+Keep Bandit next to Ruff when security checks need a workflow of their own. Bandit [finds common security issues](https://bandit.readthedocs.io/en/latest/) in Python code, and `bandit -r` scans a whole directory. It can compare a run against [a baseline report](https://bandit.readthedocs.io/en/latest/start.html#baseline) to skip known non-issues, report only high-severity issues, or run a single profile of tests, like ShellInjection. Its tests are plugins, so you can [write your own](https://bandit.readthedocs.io/en/latest/plugins/index.html).
+
+### LibCST
+
+Pick LibCST to write your own refactoring in Python and run it on a whole codebase. Its syntax tree [keeps comments and whitespace](https://libcst.readthedocs.io/en/latest/), so your formatting survives the change. Write the change as [a codemod](https://libcst.readthedocs.io/en/latest/codemods_tutorial.html), then run it with `python3 -m libcst.tool codemod`.
+
+### Rope
+
+Pick Rope for refactorings like renaming and moving code: [many IDEs and editors use](https://rope.readthedocs.io/en/latest/overview.html) it to refactor Python, so you usually run it through your editor. From Python code, [start by making a project](https://rope.readthedocs.io/en/latest/library.html#making-a-project) for your folder, since refactorings change only the files inside it.
+
+### ast-grep
+
+Pick ast-grep to search and rewrite code by [syntax-tree patterns instead of text](https://ast-grep.github.io/guide/introduction.html), in Python and many other languages. It also lints with rules you write yourself: `ast-grep new` scaffolds a project, and [`ast-grep scan`](https://ast-grep.github.io/guide/scan-project.html) runs all its rules against your repo.
+
+### More code analysis tools
+
+For more, see [awesome-static-analysis](https://github.com/analysis-tools-dev/static-analysis) for linters in every language, [awesome-flake8-extensions](https://github.com/DmytroLitvinov/awesome-flake8-extensions) for Flake8 plugins, and [awesome-python-typing](https://github.com/typeddjango/awesome-python-typing) for type stubs, plugins, and tools.

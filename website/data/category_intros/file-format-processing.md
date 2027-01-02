@@ -1,51 +1,97 @@
-pypdf reads PDFs, python-docx Word files, and openpyxl Excel sheets: one Python file format library per format. MarkItDown turns any of them into Markdown.
+Use pypdf to split, merge, and read PDFs, and openpyxl to edit Excel files. For Markdown to feed an LLM, use MarkItDown, or Docling for PDF tables and layouts.
 
 How to choose:
 
-- Splitting, merging, and reading PDFs: pypdf
-- Word documents: python-docx
-- Excel: openpyxl to read or edit, XlsxWriter for new reports
-- Documents to Markdown for an LLM: MarkItDown
+- Splitting, merging, or pulling text from PDFs: pypdf
+- Excel: openpyxl to read or edit a workbook, XlsxWriter to write a new one
+- Office files and other documents to Markdown for an LLM: MarkItDown
+- PDFs with tables, formulas, or complex page layouts, or structured output: Docling
 - ELF binaries and DWARF debug info: pyelftools
-- One table exported to CSV, JSON, Excel, and more: Tablib
-- Scanned PDFs, tables, and complex layouts: Docling
+- Converting between Markdown, Word, HTML, and other markup formats: pypandoc
+- Word documents: python-docx
 - PowerPoint decks: python-pptx
-- New PDFs drawn from Python code: ReportLab
-- PDF text with its position and font: pdfminer.six
-- PDFs from HTML and CSS: WeasyPrint
-- Markdown to HTML: markdown-it-py for CommonMark, Python-Markdown for its extensions, Mistune for speed
-- Config files: tomllib for TOML, PyYAML for YAML
+- Rendering PDF pages or extracting tables: PyMuPDF, or pdfminer.six for text positions and fonts
+- Generating PDFs from Python code: ReportLab
+- HTML and CSS templates to PDF: WeasyPrint
+- Markdown to HTML: markdown-it-py for CommonMark, Mistune for text your users write, Python-Markdown for Gruber's original syntax
+- Config and data files: tomllib for TOML, PyYAML for YAML, Tablib for one table in CSV, JSON, or Excel
 
-pypdf works on PDFs that already exist: it [splits, merges, crops, and transforms pages](https://pypdf.readthedocs.io/en/stable/), adds passwords, and pulls out text and metadata. It's [pure Python with no C dependency](https://pypdf.readthedocs.io/en/stable/meta/comparisons.html), and it doesn't create PDFs. pypdf [isn't OCR software](https://pypdf.readthedocs.io/en/stable/user/extract-text.html), so run scanned pages through OCR instead.
+### pypdf
 
-python-docx [only edits existing documents](https://python-docx.readthedocs.io/en/latest/user/documents.html): `Document()` opens a built-in template with no content. Start from your own .docx instead, so its styles, headers, and footers carry over.
+Pick pypdf to split, merge, crop, or encrypt the PDFs you already have, and to pull out their text. It's [a pure-Python PDF library](https://pypdf.readthedocs.io/en/latest/meta/comparisons.html), with no C dependency to install. Read a file with `PdfReader` and call [`extract_text()`](https://pypdf.readthedocs.io/en/latest/user/extract-text.html) on each of its pages. To combine files, [`append()` each one to a `PdfWriter`](https://pypdf.readthedocs.io/en/latest/user/merging-pdfs.html) and write it out.
 
-openpyxl reads and writes Excel files. For big workbooks, open them with `read_only=True` or create them with `write_only=True`, which [keep memory near constant](https://openpyxl.readthedocs.io/en/stable/optimized.html). A cell with a formula loads the formula; pass [`data_only=True`](https://openpyxl.readthedocs.io/en/stable/tutorial.html) to get the value Excel last calculated.
+### openpyxl
 
-XlsxWriter [only writes new files](https://xlsxwriter.readthedocs.io/introduction.html) and can't read or modify existing ones, but it supports more Excel features than the alternatives. Open the workbook [in a `with` block](https://xlsxwriter.readthedocs.io/workbook.html) so it gets closed and saved. For large files, turn on [`constant_memory`](https://xlsxwriter.readthedocs.io/working_with_memory.html) and write the rows in order. From pandas, pass [`engine='xlsxwriter'`](https://xlsxwriter.readthedocs.io/working_with_pandas.html) to `pd.ExcelWriter`.
+Pick openpyxl to read or edit an existing Excel workbook. It [reads and writes xlsx files](https://openpyxl.readthedocs.io/en/latest/). Open the file with [`load_workbook()`](https://openpyxl.readthedocs.io/en/latest/tutorial.html#loading-from-a-file), pick a sheet by name, read or set cells like `ws["A1"]`, and call `save()`.
 
-MarkItDown converts files to Markdown [for LLMs and text analysis](https://github.com/microsoft/markitdown), not for high-fidelity conversions that people read. Install `markitdown[all]`, or only the extras for your formats, like `markitdown[pdf, docx, pptx]`.
+### XlsxWriter
 
-Docling [understands PDF layout](https://docling-project.github.io/docling/): reading order, tables, and formulas. It also runs OCR on scanned pages. Its models [run locally and send no data out](https://docling-project.github.io/docling/usage/advanced_options/#using-remote-services) unless you turn remote services on. Each file becomes a DoclingDocument, which you export to Markdown or [split into chunks](https://docling-project.github.io/docling/concepts/chunking/) for an embedding model.
+Pick XlsxWriter to generate a new Excel file, like a report with formatting and charts. It [cannot read or modify existing files](https://xlsxwriter.readthedocs.io/introduction.html), and by its own account it supports more Excel features than any of the alternative modules. Create a `Workbook`, add a sheet with `add_worksheet()`, [`write()` to its cells](https://xlsxwriter.readthedocs.io/tutorial01.html), and `close()` the workbook to save the file.
 
-python-pptx builds decks from data, like a database query or analytics output, and [doesn't need PowerPoint installed](https://python-pptx.readthedocs.io/en/latest/). It [only edits existing presentations](https://python-pptx.readthedocs.io/en/latest/user/presentations.html), so start from your own deck: its theme, slide master, and slide layouts set how the slides look. Add each slide from one of those layouts, picked by [its index in your deck](https://python-pptx.readthedocs.io/en/latest/user/slides.html).
+### MarkItDown
 
-ReportLab draws new PDFs from Python code. Learn it on [`pdfgen`, its lowest-level interface](https://docs.reportlab.com/developerfaqs/), then build multi-page documents with [Platypus](https://docs.reportlab.com/reportlab/userguide/ch5_platypus/). Platypus lets you keep paragraph styles and page layouts in one shared file, so restyling takes a few lines.
+Pick MarkItDown to turn Office files and other documents into Markdown for an LLM or a text analysis pipeline. Its README says the output [is meant for text analysis tools](https://github.com/microsoft/markitdown), and may not be the best option when people will read the converted document. Create a `MarkItDown()` instance, call `convert()` on a file, and read the result's `markdown` attribute.
 
-pdfminer.six [focuses on text](https://github.com/pdfminer/pdfminer.six): it gets each piece of text with its exact location, font, and color. Start with `extract_text()` from its [high-level API](https://pdfminersix.readthedocs.io/en/latest/tutorial/highlevel.html). A PDF [stores only characters and their positions](https://pdfminersix.readthedocs.io/en/latest/topic/converting_pdf_to_text.html), so pdfminer.six guesses words, lines, and paragraphs from the layout. Tune those guesses with `LAParams`.
+### Docling
 
-WeasyPrint turns HTML and CSS into PDFs, like [reports, invoices, and tickets](https://doc.courtbouillon.org/weasyprint/stable/). It runs [no JavaScript](https://doc.courtbouillon.org/weasyprint/stable/going_further.html). Set page size and margins [with the CSS `@page` rule](https://doc.courtbouillon.org/weasyprint/stable/common_use_cases.html).
+Pick Docling when your PDFs are full of tables, formulas, or complex page layouts, or when you want structured data instead of plain text. Its [advanced PDF understanding](https://github.com/docling-project/docling) covers page layout, reading order, and table structure, and every format it reads becomes one `DoclingDocument` you can export to Markdown, HTML, or JSON. Its models run locally, so your documents stay on your machine. Pass a file path or URL to [`DocumentConverter().convert()`](https://docling-project.github.io/docling/usage/), then call `export_to_markdown()` on the result's `document`.
 
-markdown-it-py [follows the CommonMark spec](https://markdown-it-py.readthedocs.io/en/latest/) and takes plugins for more syntax. For content your users submit, use the [`js-default` preset](https://markdown-it-py.readthedocs.io/en/latest/security.html), since the default settings aren't safe for it.
+### pyelftools
 
-Python-Markdown [isn't a CommonMark implementation](https://python-markdown.github.io/): it follows the original Markdown syntax and has an extension API. It [doesn't sanitize its HTML output](https://python-markdown.github.io/sanitization/), so sanitize it yourself when the input is untrusted.
+Pick pyelftools to read ELF binaries and their DWARF debug information from Python. It's [pure Python, with no external dependencies](https://github.com/eliben/pyelftools). Pass an open file to [`ELFFile`](https://github.com/eliben/pyelftools/blob/main/doc/user-guide.md), its main entry point, to list sections and segments, and call `get_dwarf_info()` on it for the debug data.
 
-Mistune is [fast and has no dependencies](https://mistune.lepture.com/en/latest/). For untrusted input, build the parser with [`mistune.create_markdown()`](https://mistune.lepture.com/en/latest/guide.html), which escapes HTML tags, since `mistune.html()` doesn't.
+### pypandoc
 
-tomllib [only reads TOML](https://docs.python.org/3/library/tomllib.html), from a file opened in binary mode.
+Pick pypandoc to convert documents between authoring formats from Python, such as Markdown to Word. It's [a thin wrapper for pandoc](https://github.com/JessicaTegner/pypandoc), which [converts between numerous markup and word processing formats](https://pandoc.org/MANUAL.html), so pandoc has to be installed too. Call `pypandoc.convert_file()` with the source file and the target format.
 
-Tablib holds one dataset and exports it to many formats; Excel, YAML, and pandas [are optional extras](https://tablib.readthedocs.io/en/stable/formats.html), like `tablib[xlsx]`.
+### python-docx
 
-pyelftools is [pure Python with no dependencies](https://github.com/eliben/pyelftools); start from its [`ELFFile` class](https://github.com/eliben/pyelftools/blob/main/doc/user-guide.md) and stay on the high-level API.
+Pick python-docx to create or update Word .docx files. Its docs say it only ever changes an existing document, and a new one is just a blank default. So [start from a document of your own](https://python-docx.readthedocs.io/en/latest/user/documents.html#really-opening-a-document) that already holds your styles, headers, and footers. Open it with `Document("template.docx")`, add content with `add_heading()`, `add_paragraph()`, and `add_table()`, and save it under a new name.
 
-Treat every file you didn't create as untrusted. With PyYAML, call [`yaml.safe_load()`](https://pyyaml.org/wiki/PyYAMLDocumentation#loading-yaml), never `yaml.load()`, which can run any Python function. Install [defusedxml](https://openpyxl.readthedocs.io/en/stable/#security) next to openpyxl to guard against XML attacks like billion laughs. [Catch pypdf's exceptions](https://pypdf.readthedocs.io/en/stable/user/security.html) yourself, so a broken PDF can't crash your service. For MarkItDown, call [`convert_local()` or `convert_stream()`](https://github.com/microsoft/markitdown#security-considerations) instead of `convert()`, which also fetches remote URIs. Cap Docling's input with [`max_num_pages` and `max_file_size`](https://docling-project.github.io/docling/usage/advanced_options/#impose-limits-on-the-document-size). Run WeasyPrint on untrusted HTML [as a user with limited access](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#security), with a URL fetcher that blocks local files. With tomllib, [limit the size](https://docs.python.org/3/library/tomllib.html) of the data you parse.
+### python-pptx
+
+Pick python-pptx to generate PowerPoint decks from data, like a database query or analytics output, [without PowerPoint installed](https://python-pptx.readthedocs.io/en/latest/). The theme, slide master, and layouts of the deck you open decide how your slides look, so [open your own template](https://python-pptx.readthedocs.io/en/latest/user/presentations.html#really-opening-a-presentation) with `Presentation("template.pptx")`. Add slides from its layouts with `slides.add_slide()` and fill in their placeholders.
+
+### PyMuPDF
+
+Pick PyMuPDF to render PDF pages to images, extract tables, or read other formats like EPUB and XPS. Check its license first: PyMuPDF is [AGPL or commercial](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright), while pypdf and pdfminer.six are permissive. `import pymupdf`, open a file with [`pymupdf.open()`](https://pymupdf.readthedocs.io/en/latest/tutorial.html), and call `get_text()` on each page.
+
+### pdfminer.six
+
+Pick pdfminer.six when you need more than the text of a PDF: it can [get the exact location, font, or color](https://github.com/pdfminer/pdfminer.six) of the text on a page. For the plain text, [`extract_text()`](https://pdfminersix.readthedocs.io/en/latest/tutorial/highlevel.html) from `pdfminer.high_level` reads a whole file in one call.
+
+### ReportLab
+
+Pick ReportLab to build PDFs in Python code, like reports with charts, a job [pypdf's docs leave to other tools](https://pypdf.readthedocs.io/en/latest/meta/comparisons.html#document-generation). Its Platypus layer [creates complex documents with a minimum of effort](https://docs.reportlab.com/reportlab/userguide/ch5_platypus/): build a document from a `DocTemplate`, then pass a list of flowables, like paragraphs and tables, to `build()`. When you need exact placement, draw on [the canvas](https://docs.reportlab.com/reportlab/userguide/ch2_graphics/), where you position everything by X and Y coordinates.
+
+### WeasyPrint
+
+Pick WeasyPrint when your documents, like invoices or reports, already exist as HTML and CSS, and ReportLab when you'd rather build them in Python code. It's [a visual rendering engine for HTML and CSS that can export to PDF](https://doc.courtbouillon.org/weasyprint/latest/), made for web developers. Render a page with [`HTML(...).write_pdf()`](https://doc.courtbouillon.org/weasyprint/latest/first_steps.html#quickstart), passing a URL, a file, or a string of HTML.
+
+### markdown-it-py
+
+Pick markdown-it-py to render Markdown that follows the CommonMark spec, or to add syntax of your own. It's [a Python port of markdown-it](https://markdown-it-py.readthedocs.io/en/latest/), with rules you can replace and plugins that extend the syntax. `MarkdownIt().render(text)` returns HTML. Its default preset passes raw HTML through, as CommonMark requires, so for text your users submit, its docs [strongly recommend the `js-default` preset](https://markdown-it-py.readthedocs.io/en/latest/security.html).
+
+### Python-Markdown
+
+Pick Python-Markdown for John Gruber's original Markdown syntax. Its docs say it's [not a CommonMark implementation](https://python-markdown.github.io/), and to look elsewhere if you want one. Turn on [its bundled extensions](https://python-markdown.github.io/extensions/), like `extra`, `toc`, and `footnotes`, by passing them to `markdown.markdown(text, extensions=[...])`.
+
+### Mistune
+
+Pick Mistune to turn Markdown your users write into HTML: `create_markdown()` [escapes raw HTML and rejects unsafe URL schemes by default](https://mistune.lepture.com/en/latest/security.html). Build your parser with it, and keep the global `mistune.html()` helper for trusted text, since it [doesn't escape HTML tags](https://mistune.lepture.com/en/latest/guide.html#legacy-convenience-parser).
+
+### tomllib
+
+Use tomllib, in the standard library, to read TOML files like `pyproject.toml`. It [parses TOML and doesn't write it](https://docs.python.org/3/library/tomllib.html). Open the file in binary mode and pass it to `tomllib.load()`, which returns a dict.
+
+### PyYAML
+
+Pick PyYAML to read and write YAML. Load with `yaml.safe_load()`: plain `yaml.load()` [isn't safe on data from an untrusted source](https://pyyaml.org/wiki/PyYAMLDocumentation#loading-yaml), since it can call any Python function. Write YAML back out with `yaml.dump()`.
+
+### Tablib
+
+Pick Tablib to move one table of data between formats, like a CSV file in and an Excel file out. It's [a format-agnostic tabular dataset library](https://tablib.readthedocs.io/en/latest/intro.html). Load a file into a `Dataset` with [`Dataset().load()`](https://tablib.readthedocs.io/en/latest/tutorial.html#importing-data), which detects the format, and call `export()` with the one you want, such as `"csv"`, `"json"`, or `"xlsx"`.
+
+### Files from your users
+
+When your service converts files that users upload, follow each pick's own security advice. MarkItDown's README says [not to pass untrusted input to it directly](https://github.com/microsoft/markitdown#security-considerations). Call its narrowest method that fits, like `convert_local()` or `convert_stream()`, instead of `convert()`, which also fetches remote URIs. Docling can [cap the file size and page count](https://docling-project.github.io/docling/usage/advanced_options/#impose-limits-on-the-document-size) of each document. For HTML from untrusted sources, WeasyPrint's docs say to run it as a user with limited access and to [use a custom URL fetcher that doesn't allow `file://` URLs](https://doc.courtbouillon.org/weasyprint/latest/first_steps.html#access-to-local-files). openpyxl [doesn't guard against XML attacks like billion laughs](https://openpyxl.readthedocs.io/en/latest/#security) on its own, so install defusedxml next to it.
