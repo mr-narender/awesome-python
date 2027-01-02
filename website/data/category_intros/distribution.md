@@ -1,25 +1,33 @@
-Shipping to users without Python means converting a Python script to an executable, which PyInstaller does in one command. Pyarmor can obfuscate it first.
+Convert a Python script to an exe with PyInstaller, or with Nuitka to ship compiled code instead of bytecode. cx_Freeze also builds installers like MSI and DMG.
 
 How to choose:
 
-- Standalone executable for most apps: PyInstaller
-- Obfuscated scripts, bound to a machine or set to expire: Pyarmor
-- Compiled code instead of bundled bytecode: Nuitka
-- Tools for machines that already run Python: shiv
-- Installers and Linux packages: cx_Freeze
+- A standalone exe from your script: pyinstaller
+- Compiled code that's harder to decompile: Nuitka
+- An MSI, DMG, AppImage, or deb installer: cx-Freeze
+- One file for servers that already run Python: pex
+- Obfuscated scripts, bound to one machine or set to expire: pyarmor
 
-PyInstaller [bundles your app and all its dependencies](https://pyinstaller.org/en/latest/) into one package, so users run it without installing Python or any modules. For most programs, that's [one short command](https://pyinstaller.org/en/latest/operating-mode.html): `pyinstaller myscript.py`.
+### PyInstaller
 
-Pyarmor [obfuscates Python scripts](https://pyarmor.readthedocs.io/en/latest/tutorial/getting-started.html), and can bind them to a machine or make them expire. `pyarmor gen foo.py` writes the obfuscated script to `dist/`. To ship an executable, Pyarmor [packs through PyInstaller](https://pyarmor.readthedocs.io/en/latest/tutorial/obfuscation.html#packing-obfuscated-scripts): `pyarmor gen --pack onefile foo.py`.
+Start with PyInstaller for your first exe. It bundles your app with its dependencies, so users run it [without installing Python](https://pyinstaller.org/en/stable/), and it handles major packages like NumPy, matplotlib, and PyQt out of the box. Run `pyinstaller your_program.py`, and the app shows up in the `dist` folder.
 
-Without obfuscation, a PyInstaller bundle holds `.pyc` files that [could in principle be decompiled](https://pyinstaller.org/en/latest/operating-mode.html#hiding-the-source-code). Pyarmor is commercial: its free version is only for scripts that [won't make you a lot of money](https://pyarmor.readthedocs.io/en/latest/licenses.html#terms-of-use).
+### Nuitka
 
-Nuitka is an optimizing Python compiler, and it [needs a C compiler](https://nuitka.net/user-documentation/user-manual.html). Its default mode needs Python on the machine, so [build in standalone mode to distribute](https://nuitka.net/user-documentation/tutorial-setup-and-build.html#distribute), and copy the resulting folder. Compiling protects your source code, but Nuitka's docs say constants stay readable unless you buy [Nuitka Commercial](https://nuitka.net/doc/commercial.html).
+Pick Nuitka over PyInstaller when you'd rather not ship your code as bytecode. PyInstaller bundles `.pyc` files, which [can be decompiled](https://pyinstaller.org/en/stable/operating-mode.html#hiding-the-source-code). Nuitka turns your Python into C code and compiles it, so the binary is harder to read back. CPU-bound pure-Python code may also run faster. The cost is a C compiler and much slower builds. Build in its standalone mode, since its default mode makes a binary that [still needs your Python installation](https://nuitka.net/user-documentation/user-manual.html).
 
-shiv builds [self-contained zipapps with all their dependencies included](https://shiv.readthedocs.io/en/latest/). `shiv -c hello -o hello .` packages your project the way `pip install .` would, with `-c` naming its console script. The result [depends on a pre-installed Python](https://packaging.python.org/en/latest/overview/#depending-on-a-pre-installed-python), which you can count on in your data centers and on developers' machines, but not on every user's computer.
+### cx_Freeze
 
-cx_Freeze [freezes a script and its modules into a standalone executable](https://cx-freeze.readthedocs.io/en/latest/script.html), and also [builds installers and packages](https://cx-freeze.readthedocs.io/en/latest/): MSI for Windows, DMG for macOS, and deb, RPM, and AppImage for Linux. Put your options in `pyproject.toml` under `[tool.cxfreeze]` and build with [`cxfreeze build`](https://cx-freeze.readthedocs.io/en/latest/setup_script.html).
+Pick cx_Freeze when what you ship is an installer: it builds [an MSI on Windows, a DMG on macOS](https://cx-freeze.readthedocs.io/en/stable/overview.html), and AppImage, deb, or RPM packages on Linux. Configure it in `pyproject.toml`, then run the installer command for your platform, like [`cxfreeze bdist_msi`](https://cx-freeze.readthedocs.io/en/stable/bdist_msi.html).
 
-Get a folder build working before you switch to a single file, since problems are easier to diagnose in a folder. PyInstaller's docs [say so for one-folder mode](https://pyinstaller.org/en/latest/operating-mode.html#bundling-to-one-file), and Nuitka's [for standalone mode](https://nuitka.net/user-documentation/use-cases.html#standalone-program-distribution).
+### pex
 
-For an executable, plan to build on each OS you ship to. PyInstaller [isn't a cross-compiler](https://pyinstaller.org/en/latest/), cx_Freeze [only makes executables for the platform it runs on](https://cx-freeze.readthedocs.io/en/latest/faq.html#freezing-for-other-platforms), and Nuitka's docs suggest [Nuitka-Action](https://nuitka.net/user-documentation/use-cases.html#building-with-github-workflows) to build on all 3 OSes in GitHub workflows.
+Pick pex when every machine you deploy to already runs Python, like your servers. It packs your app and its dependencies into one `.pex` file, so [deploying is just copying that file](https://docs.pex-tool.org/whatispex.html). For machines without Python, its [scie mode](https://docs.pex-tool.org/scie.html) embeds an interpreter and builds a native executable.
+
+### Pyarmor
+
+Add Pyarmor when you want to [obfuscate your scripts](https://pyarmor.readthedocs.io/en/latest/tutorial/getting-started.html), bind them to one machine, or make them expire. Run `pyarmor gen foo.py` to obfuscate a script. It doesn't build executables itself, so it [calls PyInstaller](https://pyarmor.readthedocs.io/en/latest/topic/repack.html) to pack one.
+
+### Building on each platform
+
+Build on each operating system you ship to: PyInstaller [isn't a cross-compiler](https://pyinstaller.org/en/stable/), and cx_Freeze [makes an executable only for the platform it runs on](https://cx-freeze.readthedocs.io/en/stable/faq.html#freezing-for-other-platforms). Get the folder build working before you switch to a single file, since problems are [much easier to diagnose](https://pyinstaller.org/en/stable/operating-mode.html#bundling-to-one-file) in a folder.

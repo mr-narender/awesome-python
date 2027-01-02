@@ -1,17 +1,24 @@
-Your own Python package repository can mirror PyPI with bandersnatch, or host private packages over a PyPI cache with devpi. Warehouse is the code behind PyPI.
+Self-host a Python package repository with pypiserver for private packages, devpi to cache PyPI alongside them, or bandersnatch to copy PyPI to an offline network.
 
 How to choose:
 
-- A full or filtered mirror of PyPI: bandersnatch
-- Private packages, with PyPI served from the same index: devpi
-- A PyPI cache that keeps working offline: devpi
-- Testing and staging your releases before PyPI: devpi
-- Learning how PyPI works, or contributing to it: Warehouse
+- One team's private packages, served from a directory: pypiserver
+- A PyPI cache that keeps working offline, with or without your own packages: devpi
+- Separate indexes for several teams, or staging releases before they go out: devpi
+- A network with no route to PyPI, or a full or partial copy of PyPI: bandersnatch
 
-bandersnatch is what [PyPI's help page recommends](https://pypi.org/help/#mirroring) for running your own mirror. It only syncs the static files installers need: it takes no uploads and skips PyPI's dynamic APIs. [Its quickstart](https://github.com/pypa/bandersnatch#quickstart) has you run `bandersnatch mirror` once to write a config file, then adapt that file. Run it again to fill the mirror, and on a schedule to keep it current. [Add an allowlist or blocklist](https://bandersnatch.readthedocs.io/en/latest/filtering_configuration.html#allowlist-blocklist-filtering-settings) to cut the mirror down, and serve its `web/` directory with any static web server.
+### pypiserver
 
-devpi is what [PyPI's help page recommends](https://pypi.org/help/#private-indices) for private packages, which PyPI doesn't host. devpi-server sets up `root/pypi`, [a caching mirror of PyPI](https://devpi.net/docs/devpi/devpi/stable/+doc/quickstart-pypimirror.html) that downloads each release on first request and works offline after that. When a cache is all you need, point pip at it. For your own packages, [create an index with `root/pypi` as its base](https://devpi.net/docs/devpi/devpi/stable/+doc/quickstart-releaseprocess.html#initializing-a-basic-server-and-index), so one URL serves your uploads and all of PyPI. By default, a name you upload there [hides the PyPI package with the same name](https://devpi.net/docs/devpi/devpi/stable/+doc/userman/devpi_indices.html#modifying-the-mirror-whitelist), which stops dependency confusion attacks. devpi-client handles the release steps: `devpi upload`, `devpi test` to run their tox tests, and `devpi push` to a staging index or on to PyPI. Before you put the server on the internet, [secure it](https://devpi.net/docs/devpi/devpi/stable/+doc/adminman/security.html): its docs warn that exposing it isn't safe by default.
+Pick pypiserver when one team needs to host its internal packages and nothing more. It's a [minimal PyPI-compatible server](https://github.com/pypiserver/pypiserver) that serves packages from a plain directory: [start it with `pypi-server run`](https://github.com/pypiserver/pypiserver#quickstart-installation-and-usage) and the directory's path. For a package it doesn't have, it [redirects pip to PyPI](https://github.com/pypiserver/pypiserver#more-details-about-pypi-server-run) by default and keeps no copy. When builds must run without PyPI, pick devpi or bandersnatch. Its README [strongly advises password-protecting uploads](https://github.com/pypiserver/pypiserver#uploading-packages-remotely).
 
-Warehouse powers PyPI itself, and [its own docs say](https://warehouse.pypa.io/application/#usage-assumptions-and-concepts) people who run their own package index usually use other tools, like devpi. Read it to learn how PyPI works, or [set up its development environment](https://warehouse.pypa.io/development/getting-started/) with Docker to contribute.
+### devpi
 
-Whichever you run, point pip at your server as its only index. [pip's docs call `--extra-index-url` unsafe](https://pip.pypa.io/en/stable/cli/pip_install/#cmdoption-extra-index-url) for private packages: pip checks every index with no priority, so a package with the same name on PyPI can win. And [serve your repository over valid HTTPS](https://packaging.python.org/en/latest/guides/hosting-your-own-index/).
+Pick devpi over pypiserver when you also want a PyPI cache, separate indexes for several teams, or a staging step before release. Its root/pypi index is a [self-updating PyPI cache](https://devpi.net/docs/devpi/devpi/latest/+doc/index.html) that works offline once files are first fetched. [Run `devpi-init`](https://devpi.net/docs/devpi/devpi/latest/+doc/quickstart-pypimirror.html) to set up a server with it. [Base your own index on that cache](https://devpi.net/docs/devpi/devpi/latest/+doc/quickstart-releaseprocess.html#initializing-a-basic-server-and-index), and all of PyPI shows up next to your uploads. To stage a tested release, push it [from one index to another](https://devpi.net/docs/devpi/devpi/latest/+doc/quickstart-releaseprocess.html#devpi-push-staging-a-release-to-another-index). By default, a package you upload [hides PyPI's releases of the same name](https://devpi.net/docs/devpi/devpi/latest/+doc/userman/devpi_indices.html#modifying-the-mirror-whitelist), which blocks dependency confusion attacks. Its docs warn that exposing devpi-server to the internet [isn't safe by default](https://devpi.net/docs/devpi/devpi/latest/+doc/adminman/security.html), so restrict who can create users first.
+
+### bandersnatch
+
+Pick bandersnatch when builds run on a network with no route to PyPI, or every dependency must be available offline. It's a [PyPI mirror client](https://bandersnatch.readthedocs.io/en/latest/): [`bandersnatch mirror`](https://github.com/pypa/bandersnatch#quickstart) syncs PyPI's files to local disk, and [any web server](https://bandersnatch.readthedocs.io/en/latest/serving.html) serves them from there. To keep the mirror to the projects you need, [filter it with an allowlist or blocklist](https://bandersnatch.readthedocs.io/en/latest/filtering_configuration.html#allowlist-blocklist-filtering-settings).
+
+### Keeping installs safe
+
+Set your server as pip's only index, rather than adding it as an extra index next to PyPI. pip [doesn't rank indexes](https://pip.pypa.io/en/latest/cli/pip_install/#finding-packages): it picks the best version match from all of them, so a public package with your private package's name can win. Serve the repository over [valid HTTPS](https://packaging.python.org/en/latest/guides/hosting-your-own-index/), since your users' installs are only as safe as every index they use.
